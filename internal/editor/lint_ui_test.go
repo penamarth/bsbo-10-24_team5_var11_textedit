@@ -78,7 +78,7 @@ func TestTerminalLintNoErrorsAndSkip(t *testing.T) {
 	}
 	key(tcell.KeyF9, 0)
 
-	sugg := len(a.document.Suggestions(0))
+	sugg := len(a.suggestions(0))
 	for i := 0; i < sugg; i++ {
 		key(tcell.KeyRight, 0)
 	}

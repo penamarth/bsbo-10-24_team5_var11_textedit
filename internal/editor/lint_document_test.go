@@ -1,150 +1,106 @@
 package editor
 
 import (
+	"os"
+	"path/filepath"
+	"reflect"
 	"testing"
-
-	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/lint"
 )
 
-type fakeLinter struct {
-	result lint.Result
-	seen   string
-}
-
-func (f *fakeLinter) Check(plainText string, _ lint.Options) lint.Result {
-	f.seen = plainText
-	return f.result
-}
-
-func TestRunLintMapsPositionsToDocument(t *testing.T) {
-	d := NewDocument(NewFileSystemAPI(), lint.NewTextLinter(nil))
-	d.SetText("#let x = 1\nЯ проверка програму.")
-	res := d.RunLint(lint.Options{})
-	if !res.Success {
-		t.Fatalf("lint failed: %+v", res)
+func TestDocumentDiagnosticsAreOwnedCopies(t *testing.T) {
+	d := NewDocument(NewFileSystemAPI())
+	input := []Diagnostic{{Start: 0, End: 2, Word: "я", Suggestions: []string{"мы"}}}
+	d.SetDiagnostics(input)
+	input[0].Word = "changed"
+	input[0].Suggestions[0] = "changed"
+	got := d.Diagnostics()
+	if got[0].Word != "я" || got[0].Suggestions[0] != "мы" {
+		t.Fatalf("input aliased: %+v", got)
 	}
-	diags := d.Diagnostics()
-	if len(diags) != 1 {
-		t.Fatalf("diagnostics: %+v", diags)
+	got[0].Skipped = true
+	got[0].Suggestions[0] = "changed"
+	if next := d.Diagnostics(); next[0].Skipped || next[0].Suggestions[0] != "мы" {
+		t.Fatalf("output aliased: %+v", next)
 	}
-	e := diags[0]
-	if e.Word != "програму" {
-		t.Fatalf("word: %+v", e)
-	}
-	if d.Text()[e.Start:e.End] != "програму" {
-		t.Fatalf("positions not mapped: %q", d.Text()[e.Start:e.End])
+	suggestions := []string{"ты"}
+	d.SetSuggestions(0, suggestions)
+	suggestions[0] = "changed"
+	d.SetSuggestions(-1, nil)
+	d.SetSuggestions(1, nil)
+	if got := d.Diagnostics()[0].Suggestions; len(got) != 1 || got[0] != "ты" {
+		t.Fatalf("suggestions not owned: %v", got)
 	}
 }
 
-func TestRunLintPassesPlainTextWithoutMarkup(t *testing.T) {
-	fake := &fakeLinter{result: lint.Result{Success: true}}
-	d := NewDocument(NewFileSystemAPI(), fake)
-	d.SetText("#set text(lang: \"ru\")\nСлово $x^2$ ещё.")
-	d.RunLint(lint.Options{})
-	for _, drop := range []string{"set", "lang", "x^2"} {
-		if contains(fake.seen, drop) {
-			t.Fatalf("markup leaked to linter: %q", fake.seen)
-		}
+func TestDocumentApplyFixClearsDiagnostics(t *testing.T) {
+	d := NewDocument(NewFileSystemAPI())
+	d.SetText("Я програму текст")
+	d.SetDiagnostics([]Diagnostic{{Start: len("Я "), End: len("Я програму"), Word: "програму"}})
+	if err := d.ApplyFix(0, "программа"); err != nil {
+		t.Fatal(err)
+	}
+	if d.Text() != "Я программа текст" || len(d.Diagnostics()) != 0 || !d.Modified() {
+		t.Fatalf("unexpected state: %q, %+v", d.Text(), d.Diagnostics())
 	}
 }
 
-func TestRunLintFailureKeepsDiagnostics(t *testing.T) {
-	d := NewDocument(NewFileSystemAPI(), lint.NewTextLinter(nil))
+func TestDocumentApplyFixRejectsInvalidRanges(t *testing.T) {
+	for _, tc := range []struct {
+		name              string
+		index, start, end int
+	}{
+		{"negative index", -1, 0, 2}, {"missing index", 1, 0, 2},
+		{"negative start", 0, -1, 2}, {"reversed", 0, 2, 0},
+		{"empty", 0, 2, 2}, {"past end", 0, 0, 20},
+		{"start past end", 0, 20, 21},
+		{"split rune start", 0, 1, 2}, {"split rune end", 0, 0, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := NewDocument(NewFileSystemAPI())
+			d.SetText("я ты")
+			d.SetDiagnostics([]Diagnostic{{Start: tc.start, End: tc.end}})
+			before := d.Diagnostics()
+			if err := d.ApplyFix(tc.index, "x"); err == nil {
+				t.Fatal("invalid fix accepted")
+			}
+			if d.Text() != "я ты" || !reflect.DeepEqual(before, d.Diagnostics()) {
+				t.Fatal("failed fix changed document")
+			}
+		})
+	}
+}
+
+func TestDocumentSkipAndTextChange(t *testing.T) {
+	d := NewDocument(NewFileSystemAPI())
 	d.SetText("програму")
-	d.RunLint(lint.Options{})
-	if len(d.Diagnostics()) == 0 {
-		t.Fatal("no diagnostics after successful run")
-	}
-	fake := &fakeLinter{result: lint.Result{Success: false, ErrorMessage: "сбой словаря"}}
-	d.linter = fake
-	res := d.RunLint(lint.Options{})
-	if res.Success || res.ErrorMessage == "" {
-		t.Fatal("failure not reported")
-	}
-	if len(d.Diagnostics()) == 0 {
-		t.Fatal("failed run wiped diagnostics")
-	}
-}
-
-func TestRunLintWithoutLinter(t *testing.T) {
-	d := NewDocument(NewFileSystemAPI(), nil)
-	res := d.RunLint(lint.Options{})
-	if res.Success || res.ErrorMessage == "" {
-		t.Fatal("missing linter not reported")
-	}
-}
-
-func TestApplyFixReplacesAndRechecks(t *testing.T) {
-	d := NewDocument(NewFileSystemAPI(), lint.NewTextLinter([]string{"программа"}))
-	d.SetText("програму текст")
-	res := d.RunLint(lint.Options{})
-	if len(res.Errors) != 1 {
-		t.Fatalf("errors: %+v", res.Errors)
-	}
-	res = d.ApplyFix(0, "программа")
-	if !res.Success {
-		t.Fatal(res.ErrorMessage)
-	}
-	if d.Text() != "программа текст" {
-		t.Fatalf("fix not applied: %q", d.Text())
-	}
-	if len(d.Diagnostics()) != 0 {
-		t.Fatalf("stale diagnostics: %+v", d.Diagnostics())
-	}
-}
-
-func TestApplyFixInvalidIndex(t *testing.T) {
-	d := NewDocument(NewFileSystemAPI(), lint.NewTextLinter(nil))
-	res := d.ApplyFix(0, "x")
-	if res.Success {
-		t.Fatal("invalid index accepted")
-	}
-}
-
-func TestSkipErrorMarksSkipped(t *testing.T) {
-	d := NewDocument(NewFileSystemAPI(), lint.NewTextLinter(nil))
-	d.SetText("програму")
-	d.RunLint(lint.Options{})
+	d.SetDiagnostics([]Diagnostic{{Start: 0, End: len(d.Text())}})
+	d.SkipError(-1)
+	d.SkipError(1)
 	d.SkipError(0)
-	if !d.Diagnostics()[0].Skipped {
-		t.Fatal("skip not marked")
+	if !d.Diagnostics()[0].Skipped || d.Text() != "програму" {
+		t.Fatal("skip changed text or did not mark diagnostic")
 	}
-	if d.Text() != "програму" {
-		t.Fatal("skip changed text")
-	}
-}
-
-func TestSuggestionsComputedLazily(t *testing.T) {
-	d := NewDocument(NewFileSystemAPI(), lint.NewTextLinter([]string{"программа"}))
-	d.SetText("програму")
-	d.RunLint(lint.Options{})
-	if d.Diagnostics()[0].Suggestions != nil {
-		t.Fatal("suggestions computed eagerly")
-	}
-	sugs := d.Suggestions(0)
-	if len(sugs) == 0 || sugs[0] != "программа" {
-		t.Fatalf("suggestions: %v", sugs)
-	}
-	if d.Suggestions(0) == nil {
-		t.Fatal("cached suggestions lost")
-	}
-}
-
-func TestSetTextClearsDiagnostics(t *testing.T) {
-	d := NewDocument(NewFileSystemAPI(), lint.NewTextLinter(nil))
-	d.SetText("програму")
-	d.RunLint(lint.Options{})
 	d.SetText("новый текст")
 	if len(d.Diagnostics()) != 0 {
 		t.Fatal("edit kept stale diagnostics")
 	}
 }
 
-func contains(s, sub string) bool {
-	for i := 0; i+len(sub) <= len(s); i++ {
-		if s[i:i+len(sub)] == sub {
-			return true
-		}
+func TestDocumentOpenClearsDiagnosticsOnlyOnSuccess(t *testing.T) {
+	d := NewDocument(NewFileSystemAPI())
+	d.SetText("текст")
+	d.SetDiagnostics([]Diagnostic{{Word: "текст"}})
+	path := filepath.Join(t.TempDir(), "document.typ")
+	if err := d.Open(path); err == nil || len(d.Diagnostics()) != 1 {
+		t.Fatal("failed open lost diagnostics")
 	}
-	return false
+	if err := os.WriteFile(path, []byte("новый текст"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Open(path); err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Diagnostics()) != 0 {
+		t.Fatal("successful open kept diagnostics")
+	}
 }

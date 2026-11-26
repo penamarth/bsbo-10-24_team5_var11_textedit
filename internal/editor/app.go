@@ -13,6 +13,7 @@ type AppContext struct {
 	files        *FileSystemAPI
 	linter       lint.Linter
 	lintOpts     lint.Options
+	suggCache    map[string][]string
 	dialog       bool
 	currentError int
 }
@@ -25,7 +26,7 @@ func NewAppContext(files *FileSystemAPI, renderer *Renderer, linter lint.Linter)
 		lintOpts:     lint.Options{Language: "ru"},
 		currentError: -1,
 	}
-	a.document = NewDocument(files, linter)
+	a.document = NewDocument(files)
 	a.bindInput()
 	a.refresh(true)
 	return a
@@ -52,6 +53,7 @@ func (a *AppContext) syncDiagnostics() {
 
 func (a *AppContext) SetText(text string) {
 	a.document.SetText(text)
+	a.suggCache = nil
 	a.currentError = -1
 	a.syncDiagnostics()
 	a.refresh(false)
@@ -60,12 +62,13 @@ func (a *AppContext) SetText(text string) {
 func (a *AppContext) OpenInitial(path string) { a.open(path) }
 
 func (a *AppContext) open(path string) {
-	d := NewDocument(a.files, a.linter)
+	d := NewDocument(a.files)
 	if err := d.Open(path); err != nil {
 		a.message(err.Error())
 		return
 	}
 	a.document = d
+	a.suggCache = nil
 	a.currentError = -1
 	a.syncDiagnostics()
 	a.refresh(true)
@@ -73,7 +76,8 @@ func (a *AppContext) open(path string) {
 
 func (a *AppContext) New() {
 	a.guard(func() {
-		a.document = NewDocument(a.files, a.linter)
+		a.document = NewDocument(a.files)
+		a.suggCache = nil
 		a.currentError = -1
 		a.syncDiagnostics()
 		a.refresh(true)
@@ -142,9 +146,8 @@ func (a *AppContext) save(as bool, continuation func()) {
 }
 
 func (a *AppContext) Lint() {
-	res := a.document.RunLint(a.lintOpts)
-	if !res.Success {
-		a.message(res.ErrorMessage)
+	if err := a.runLint(); err != nil {
+		a.message(err.Error())
 		return
 	}
 	diagnostics := a.document.Diagnostics()
@@ -214,7 +217,7 @@ func (a *AppContext) SelectError(index int) {
 	a.currentError = index
 	a.focusError(index)
 	d := diagnostics[index]
-	suggestions := a.document.Suggestions(index)
+	suggestions := a.suggestions(index)
 	a.chooseFix(d.Word, suggestions, func(choice int) {
 		switch {
 		case choice >= 0 && choice < len(suggestions):
@@ -230,10 +233,16 @@ func (a *AppContext) applyFix(index int, replacement string) {
 	if diagnostics := a.document.Diagnostics(); index >= 0 && index < len(diagnostics) {
 		fixPos = diagnostics[index].Start
 	}
-	res := a.document.ApplyFix(index, replacement)
+	if err := a.document.ApplyFix(index, replacement); err != nil {
+		a.message(err.Error())
+		return
+	}
+	a.suggCache = nil
+	a.currentError = -1
+	err := a.runLint()
 	a.refresh(true)
-	if !res.Success {
-		a.message(res.ErrorMessage)
+	if err != nil {
+		a.message(err.Error())
 		a.syncDiagnostics()
 		return
 	}

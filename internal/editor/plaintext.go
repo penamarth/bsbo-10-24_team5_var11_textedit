@@ -162,3 +162,23 @@ func indexFrom(s, sub string, from int) int {
 	}
 	return -1
 }
+
+func (p plainText) mapRange(start, end int) (int, int) {
+	if start < 0 {
+		start = 0
+	}
+	if end > len(p.offsets) {
+		end = len(p.offsets)
+	}
+	if start >= end {
+		if start < len(p.offsets) {
+			return p.offsets[start], p.offsets[start]
+		}
+		if len(p.offsets) > 0 {
+			last := p.offsets[len(p.offsets)-1] + 1
+			return last, last
+		}
+		return 0, 0
+	}
+	return p.offsets[start], p.offsets[end-1] + 1
+}

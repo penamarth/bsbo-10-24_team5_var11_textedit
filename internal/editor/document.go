@@ -4,15 +4,16 @@ import (
 	"bytes"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"unicode/utf8"
-
-	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/lint"
 )
 
 type Diagnostic struct {
-	lint.Error
-	Skipped bool
+	Start, End    int
+	Word, Message string
+	Suggestions   []string
+	Skipped       bool
 }
 
 type Document struct {
@@ -21,14 +22,11 @@ type Document struct {
 	bom                   bool
 	newline               string
 	files                 *FileSystemAPI
-	linter                lint.Linter
-	lintOpts              lint.Options
 	diagnostics           []Diagnostic
-	suggCache             map[string][]string
 }
 
-func NewDocument(files *FileSystemAPI, linter lint.Linter) *Document {
-	return &Document{files: files, newline: "\n", linter: linter}
+func NewDocument(files *FileSystemAPI) *Document {
+	return &Document{files: files, newline: "\n"}
 }
 
 func (d *Document) Text() string   { return d.text }
@@ -38,7 +36,6 @@ func (d *Document) Modified() bool { return d.text != d.savedText }
 func (d *Document) SetText(text string) {
 	d.text = text
 	d.diagnostics = nil
-	d.suggCache = nil
 }
 
 func (d *Document) Open(path string) error {
@@ -91,85 +88,42 @@ func (d *Document) Save(path string) error {
 	return nil
 }
 
-func (d *Document) Diagnostics() []Diagnostic {
-	out := make([]Diagnostic, len(d.diagnostics))
-	copy(out, d.diagnostics)
+// PlainText returns the text to check and its byte offsets in the source.
+func (d *Document) PlainText() plainText { return extractPlainText(d.text) }
+
+func cloneDiagnostics(diagnostics []Diagnostic) []Diagnostic {
+	out := slices.Clone(diagnostics)
+	for i := range out {
+		out[i].Suggestions = slices.Clone(out[i].Suggestions)
+	}
 	return out
 }
 
-func (d *Document) RunLint(opts lint.Options) lint.Result {
-	if d.linter == nil {
-		return lint.Result{ErrorMessage: "средство проверки правописания недоступно"}
-	}
-	plain := extractPlainText(d.text)
-	res := d.linter.Check(plain.text, opts)
-	if !res.Success {
-		return res
-	}
-	d.lintOpts = opts
-	d.suggCache = make(map[string][]string)
-	d.diagnostics = make([]Diagnostic, len(res.Errors))
-	for i, e := range res.Errors {
-		e.Start, e.End = plain.mapRange(e.Start, e.End)
-		d.diagnostics[i] = Diagnostic{Error: e}
-	}
-	res.Errors = nil
-	for _, diag := range d.diagnostics {
-		res.Errors = append(res.Errors, diag.Error)
-	}
-	return res
+func (d *Document) Diagnostics() []Diagnostic {
+	return cloneDiagnostics(d.diagnostics)
 }
 
-func (d *Document) Suggestions(index int) []string {
+func (d *Document) SetDiagnostics(diagnostics []Diagnostic) {
+	d.diagnostics = cloneDiagnostics(diagnostics)
+}
+
+func (d *Document) SetSuggestions(index int, suggestions []string) {
+	if index >= 0 && index < len(d.diagnostics) {
+		d.diagnostics[index].Suggestions = slices.Clone(suggestions)
+	}
+}
+
+func (d *Document) ApplyFix(index int, replacement string) error {
 	if index < 0 || index >= len(d.diagnostics) {
-		return nil
-	}
-	e := &d.diagnostics[index]
-	if e.Suggestions != nil {
-		return e.Suggestions
-	}
-	s, ok := d.linter.(lint.Suggester)
-	if !ok {
-		return nil
-	}
-	key := strings.ToLower(e.Word)
-	if sugg, ok := d.suggCache[key]; ok {
-		e.Suggestions = sugg
-		return sugg
-	}
-	sugg := s.Suggest(e.Word, d.lintOpts.MaxSuggestions)
-	d.suggCache[key] = sugg
-	e.Suggestions = sugg
-	return sugg
-}
-
-func (p plainText) mapRange(start, end int) (int, int) {
-	if start < 0 {
-		start = 0
-	}
-	if end > len(p.offsets) {
-		end = len(p.offsets)
-	}
-	if start >= end {
-		if start < len(p.offsets) {
-			return p.offsets[start], p.offsets[start]
-		}
-		if len(p.offsets) > 0 {
-			last := p.offsets[len(p.offsets)-1] + 1
-			return last, last
-		}
-		return 0, 0
-	}
-	return p.offsets[start], p.offsets[end-1] + 1
-}
-
-func (d *Document) ApplyFix(index int, replacement string) lint.Result {
-	if index < 0 || index >= len(d.diagnostics) {
-		return lint.Result{ErrorMessage: "ошибка устарела, повторите проверку"}
+		return fmt.Errorf("ошибка устарела, повторите проверку")
 	}
 	e := d.diagnostics[index]
-	d.text = d.text[:e.Start] + replacement + d.text[e.End:]
-	return d.RunLint(d.lintOpts)
+	if e.Start < 0 || e.End <= e.Start || e.End > len(d.text) ||
+		!utf8.RuneStart(d.text[e.Start]) || (e.End < len(d.text) && !utf8.RuneStart(d.text[e.End])) {
+		return fmt.Errorf("ошибка устарела, повторите проверку")
+	}
+	d.SetText(d.text[:e.Start] + replacement + d.text[e.End:])
+	return nil
 }
 
 func (d *Document) SkipError(index int) {

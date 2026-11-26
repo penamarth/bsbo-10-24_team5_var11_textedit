@@ -21,23 +21,11 @@ func main() {
 		l = linter
 	}
 	app := editor.NewAppContext(editor.NewFileSystemAPI(), renderer, l)
-	renderer.Bind(editor.Commands{
-		Change:      app.SetText,
-		New:         app.New,
-		Open:        app.Open,
-		Save:        app.Save,
-		SaveAs:      app.SaveAs,
-		Lint:        app.Lint,
-		NextError:   app.NextError,
-		PrevError:   app.PrevError,
-		FixError:    app.FixError,
-		SelectError: app.SelectError,
-		Quit:        app.Quit,
-	})
+
 	if len(os.Args) == 2 {
 		app.OpenInitial(os.Args[1])
 	}
-	if err := renderer.Run(); err != nil {
+	if err := app.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
