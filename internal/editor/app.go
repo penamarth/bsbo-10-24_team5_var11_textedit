@@ -1,0 +1,275 @@
+package editor
+
+import (
+	"os"
+	"path/filepath"
+
+	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/lint"
+)
+
+type AppContext struct {
+	document     *Document
+	renderer     *Renderer
+	files        *FileSystemAPI
+	linter       lint.Linter
+	lintOpts     lint.Options
+	suggCache    map[string][]string
+	dialog       bool
+	currentError int
+}
+
+func NewAppContext(files *FileSystemAPI, renderer *Renderer, linter lint.Linter) *AppContext {
+	a := &AppContext{
+		files:        files,
+		renderer:     renderer,
+		linter:       linter,
+		lintOpts:     lint.Options{Language: "ru"},
+		currentError: -1,
+	}
+	a.document = NewDocument(files)
+	a.bindInput()
+	a.refresh(true)
+	return a
+}
+
+func (a *AppContext) refresh(replace bool) {
+	a.renderer.Render(a.document.Text(), a.document.Path(), a.document.Modified(), replace)
+}
+
+func (a *AppContext) syncDiagnostics() {
+	diagnostics := a.document.Diagnostics()
+	views := make([]ErrorView, len(diagnostics))
+	for i, d := range diagnostics {
+		views[i] = ErrorView{
+			Word:    d.Word,
+			Message: d.Message,
+			Start:   d.Start,
+			End:     d.End,
+			Skipped: d.Skipped,
+		}
+	}
+	a.renderer.ShowDiagnostics(views)
+}
+
+func (a *AppContext) SetText(text string) {
+	a.document.SetText(text)
+	a.suggCache = nil
+	a.currentError = -1
+	a.syncDiagnostics()
+	a.refresh(false)
+}
+
+func (a *AppContext) OpenInitial(path string) { a.open(path) }
+
+func (a *AppContext) open(path string) {
+	d := NewDocument(a.files)
+	if err := d.Open(path); err != nil {
+		a.message(err.Error())
+		return
+	}
+	a.document = d
+	a.suggCache = nil
+	a.currentError = -1
+	a.syncDiagnostics()
+	a.refresh(true)
+}
+
+func (a *AppContext) New() {
+	a.guard(func() {
+		a.document = NewDocument(a.files)
+		a.suggCache = nil
+		a.currentError = -1
+		a.syncDiagnostics()
+		a.refresh(true)
+	})
+}
+
+func (a *AppContext) Open() {
+	a.askPath("Открыть файл", "", func(path string) {
+		a.guard(func() { a.open(path) })
+	})
+}
+
+func (a *AppContext) Save()   { a.save(false, func() {}) }
+func (a *AppContext) SaveAs() { a.save(true, func() {}) }
+func (a *AppContext) Quit()   { a.guard(a.renderer.Stop) }
+
+func (a *AppContext) guard(continuation func()) {
+	if !a.document.Modified() {
+		continuation()
+		return
+	}
+	a.choose("Есть несохранённые изменения.", []string{"Сохранить", "Не сохранять", "Отмена"}, func(index int) {
+		switch index {
+		case 0:
+			a.save(false, continuation)
+		case 1:
+			continuation()
+		}
+	})
+}
+
+func (a *AppContext) save(as bool, continuation func()) {
+	write := func(path string) {
+		if err := a.document.Save(path); err != nil {
+			a.message(err.Error())
+			return
+		}
+		a.refresh(false)
+		continuation()
+	}
+	if !as && a.document.Path() != "" {
+		write(a.document.Path())
+		return
+	}
+	a.askPath("Сохранить как", a.document.Path(), func(path string) {
+		abs, err := filepath.Abs(path)
+		if err != nil {
+			a.message(err.Error())
+			return
+		}
+		_, err = os.Lstat(abs)
+		if err == nil && abs != a.document.Path() {
+			a.choose("Заменить существующий файл?", []string{"Заменить", "Отмена"}, func(index int) {
+				if index == 0 {
+					write(abs)
+				}
+			})
+			return
+		}
+		if err != nil && !os.IsNotExist(err) {
+			a.message(err.Error())
+			return
+		}
+		write(abs)
+	})
+}
+
+func (a *AppContext) Lint() {
+	if err := a.runLint(); err != nil {
+		a.message(err.Error())
+		return
+	}
+	diagnostics := a.document.Diagnostics()
+	if len(diagnostics) == 0 {
+		a.currentError = -1
+		a.syncDiagnostics()
+		a.message("Ошибок не найдено")
+		return
+	}
+	a.currentError = 0
+	a.syncDiagnostics()
+	a.focusError(0)
+}
+
+func (a *AppContext) NextError() { a.moveError(1) }
+func (a *AppContext) PrevError() { a.moveError(-1) }
+
+func (a *AppContext) moveError(dir int) {
+	diagnostics := a.document.Diagnostics()
+	if len(diagnostics) == 0 {
+		return
+	}
+	i := a.currentError
+	if i < 0 {
+		i = 0
+	}
+	for range diagnostics {
+		i = (i + dir + len(diagnostics)) % len(diagnostics)
+		if !diagnostics[i].Skipped {
+			a.currentError = i
+			a.focusError(i)
+			return
+		}
+	}
+}
+
+func (a *AppContext) focusError(i int) {
+	diagnostics := a.document.Diagnostics()
+	if i < 0 || i >= len(diagnostics) {
+		return
+	}
+	a.renderer.HighlightError(i, diagnostics[i].Start, diagnostics[i].End)
+}
+
+func (a *AppContext) FixError() {
+	diagnostics := a.document.Diagnostics()
+	if len(diagnostics) == 0 {
+		return
+	}
+	pos := a.renderer.CursorPos()
+	for i, d := range diagnostics {
+		if pos >= d.Start && pos <= d.End {
+			a.SelectError(i)
+			return
+		}
+	}
+	if a.currentError >= 0 && a.currentError < len(diagnostics) {
+		a.SelectError(a.currentError)
+	}
+}
+
+func (a *AppContext) SelectError(index int) {
+	diagnostics := a.document.Diagnostics()
+	if index < 0 || index >= len(diagnostics) {
+		return
+	}
+	a.currentError = index
+	a.focusError(index)
+	d := diagnostics[index]
+	suggestions := a.suggestions(index)
+	a.chooseFix(d.Word, suggestions, func(choice int) {
+		switch {
+		case choice >= 0 && choice < len(suggestions):
+			a.applyFix(index, suggestions[choice])
+		case choice == len(suggestions):
+			a.skipError(index)
+		}
+	})
+}
+
+func (a *AppContext) applyFix(index int, replacement string) {
+	var fixPos int
+	if diagnostics := a.document.Diagnostics(); index >= 0 && index < len(diagnostics) {
+		fixPos = diagnostics[index].Start
+	}
+	if err := a.document.ApplyFix(index, replacement); err != nil {
+		a.message(err.Error())
+		return
+	}
+	a.suggCache = nil
+	a.currentError = -1
+	err := a.runLint()
+	a.refresh(true)
+	if err != nil {
+		a.message(err.Error())
+		a.syncDiagnostics()
+		return
+	}
+	diagnostics := a.document.Diagnostics()
+	a.syncDiagnostics()
+	if len(diagnostics) == 0 {
+		a.currentError = -1
+		a.message("Ошибок не найдено")
+		return
+	}
+
+	target, dist := -1, 0
+	for i, d := range diagnostics {
+		dd := d.Start - fixPos
+		if dd < 0 {
+			dd = -dd
+		}
+		if target < 0 || dd < dist {
+			target, dist = i, dd
+		}
+	}
+	a.currentError = target
+	a.focusError(target)
+}
+
+func (a *AppContext) skipError(index int) {
+	a.document.SkipError(index)
+	a.syncDiagnostics()
+	a.moveError(1)
+}

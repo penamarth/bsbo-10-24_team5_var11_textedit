@@ -1,0 +1,215 @@
+package editor
+
+import (
+	"fmt"
+	"path/filepath"
+
+	"github.com/gdamore/tcell/v2"
+	"github.com/rivo/tview"
+)
+
+type ErrorView struct {
+	Word    string
+	Message string
+	Start   int
+	End     int
+	Skipped bool
+}
+
+type Renderer struct {
+	app       *tview.Application
+	pages     *tview.Pages
+	area      *tview.TextArea
+	status    *tview.TextView
+	editorCol *tview.Flex
+	root      *tview.Flex
+	views     []ErrorView
+	errCount  int
+	state     string
+	path      string
+	modified  bool
+	updating  bool
+}
+
+func NewRenderer() *Renderer {
+	r := &Renderer{
+		app:    tview.NewApplication(),
+		pages:  tview.NewPages(),
+		area:   tview.NewTextArea(),
+		status: tview.NewTextView(),
+	}
+	r.area.SetBorder(true)
+	r.area.SetPlaceholder("Введите текст…")
+	help := tview.NewTextView().SetText("F1 Справка · F2 Сохранить · F3 Открыть · F4 Новый · F5 Проверка · F6 Сохранить как · F7/F8 Ошибки · F9 Исправить · F10 Выход")
+	r.editorCol = tview.NewFlex().SetDirection(tview.FlexRow).
+		AddItem(r.area, 0, 1, true).AddItem(r.status, 1, 0, false).AddItem(help, 2, 0, false)
+	r.root = tview.NewFlex().AddItem(r.editorCol, 0, 1, true)
+	r.pages.AddPage("editor", r.root, true, true)
+	r.app.SetRoot(r.pages, true).EnablePaste(true)
+	return r
+}
+
+func (r *Renderer) Render(text, path string, modified, replace bool) {
+	if replace {
+		r.updating = true
+		r.area.SetText(text, false)
+		r.updating = false
+	}
+	name := "Без имени"
+	if path != "" {
+		name = filepath.Base(path)
+	}
+	if modified {
+		name += " *"
+	}
+	r.area.SetTitle(" " + tview.Escape(name) + " ")
+	r.state = "Сохранён"
+	if path == "" {
+		r.state = "Новый документ"
+	}
+	if modified {
+		r.state = "Есть несохранённые изменения"
+	}
+	r.path = path
+	r.modified = modified
+	r.refreshStatus()
+}
+
+func (r *Renderer) refreshStatus() {
+	line := r.state + "  " + r.path
+	if r.errCount > 0 {
+		line += fmt.Sprintf("  ·  Ошибок: %d (Tab — список)", r.errCount)
+	}
+	r.status.SetText(line)
+}
+
+func (r *Renderer) ShowDiagnostics(views []ErrorView) {
+	r.views = views
+	r.errCount = len(views)
+	r.refreshStatus()
+}
+
+func (r *Renderer) HighlightError(index, start, end int) {
+	r.area.Select(start, end)
+}
+
+func (r *Renderer) CursorPos() int {
+	_, start, _ := r.area.GetSelection()
+	return start
+}
+
+const fixMenuAnchored = false
+
+func (r *Renderer) ChooseFix(word string, suggestions []string, done func(int)) {
+	if fixMenuAnchored {
+		r.chooseFixAnchored(word, suggestions, done)
+		return
+	}
+	buttons := append(append([]string{}, suggestions...), "Пропустить", "Отмена")
+	modal := tview.NewModal().SetText(tview.Escape("Ошибка: " + word)).AddButtons(buttons)
+	modal.SetDoneFunc(func(index int, _ string) { done(index) })
+	r.pages.AddPage("dialog", modal, true, true)
+	r.app.SetFocus(modal)
+}
+
+func (r *Renderer) chooseFixAnchored(word string, suggestions []string, done func(int)) {
+	list := tview.NewList()
+	items := append(append([]string{}, suggestions...), "Пропустить", "Отмена")
+	for i, item := range items {
+		j := i
+		list.AddItem(item, "", 0, func() { done(j) })
+	}
+	list.SetBorder(true).SetTitle(" " + tview.Escape(word) + " ")
+
+	_, _, toRow, toCol := r.area.GetCursor()
+	rowOff, colOff := r.area.GetOffset()
+	ax, ay, aw, ah := r.area.GetInnerRect()
+	w := len([]rune(word)) + 8
+	for _, s := range items {
+		if n := len([]rune(s)) + 6; n > w {
+			w = n
+		}
+	}
+	if w > 40 {
+		w = 40
+	}
+	h := len(items) + 2
+	if h > 10 {
+		h = 10
+	}
+	x := ax + toCol - colOff
+	if x+w > ax+aw {
+		x = ax + aw - w
+	}
+	if x < ax {
+		x = ax
+	}
+	y := ay + toRow - rowOff + 1
+	if y+h > ay+ah {
+		y = ay + toRow - rowOff - h
+	}
+	if y < ay {
+		y = ay
+	}
+	grid := tview.NewGrid().SetColumns(x, w, 0).SetRows(y, h, 0).
+		AddItem(list, 0, 1, 1, 1, 0, 0, true)
+	r.pages.AddPage("dialog", grid, true, true)
+	r.app.SetFocus(list)
+}
+
+func (r *Renderer) ShowErrorList(selected, changed func(int)) {
+	list := tview.NewList()
+	for i, v := range r.views {
+		j, v := i, v
+		label := fmt.Sprintf("%d. %s — %s", i+1, v.Word, v.Message)
+		if v.Skipped {
+			label += " (пропущена)"
+		}
+		list.AddItem(label, "", 0, func() { selected(j) })
+	}
+	list.SetBorder(true).SetTitle(" Ошибки ")
+	list.SetChangedFunc(func(index int, _ string, _ string, _ rune) { changed(index) })
+
+	h := len(r.views) + 2
+	if h > 15 {
+		h = 15
+	}
+	r.show(list, 50, h)
+}
+
+func (r *Renderer) show(primitive tview.Primitive, width, height int) {
+	grid := tview.NewGrid().SetColumns(0, width, 0).SetRows(0, height, 0).
+		AddItem(primitive, 1, 1, 1, 1, 0, 0, true)
+	r.pages.AddPage("dialog", grid, true, true)
+	r.app.SetFocus(primitive)
+}
+
+func (r *Renderer) dismiss() {
+	r.pages.RemovePage("dialog")
+	r.app.SetFocus(r.area)
+}
+
+func (r *Renderer) Choose(message string, buttons []string, done func(int)) {
+	modal := tview.NewModal().SetText(tview.Escape(message)).AddButtons(buttons)
+	modal.SetDoneFunc(func(index int, _ string) { done(index) })
+
+	r.pages.AddPage("dialog", modal, true, true)
+	r.app.SetFocus(modal)
+}
+
+// AskPath only builds the form and forwards widget events to the controller.
+func (r *Renderer) AskPath(title, initial string, done func(string), cancel func(), input func(*tcell.EventKey, string) *tcell.EventKey) {
+	form := tview.NewForm()
+	form.AddInputField("Путь", initial, 0, nil, nil)
+	field := form.GetFormItem(0).(*tview.InputField)
+	form.AddButton("ОК", func() { done(field.GetText()) }).AddButton("Отмена", cancel)
+	form.SetBorder(true).SetTitle(title)
+	form.SetCancelFunc(cancel)
+	field.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
+		return input(event, field.GetText())
+	})
+	r.show(form, 64, 7)
+}
+
+func (r *Renderer) Run() error { return r.app.Run() }
+func (r *Renderer) Stop()      { r.app.Stop() }

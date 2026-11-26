@@ -1,0 +1,222 @@
+@startuml
+actor "Пользователь" as User
+participant AppContext
+participant Document
+participant "Linter / Suggester\nTextLinter или HunspellLinter" as Linter
+participant Renderer
+
+note over AppContext, Renderer
+    Разделы общих алгоритмов раскрывают ref, а не повторяют действия пользователя.
+    Горячие клавиши обрабатывает AppContext.handleInput().
+    Renderer отображает виджеты tview и передаёт события обработчикам.
+    message(text) вызывает choose(text, ["ОК"], done), затем Renderer.Choose().
+    completeChoice(done) закрывает диалог через dismiss() до вызова done(index).
+    dismiss() сбрасывает dialog и вызывает Renderer.dismiss().
+    Escape / Ctrl-C в диалоге закрывают его без применения действия.
+end note
+
+== Проверка по F5 ==
+User -> AppContext : handleInput(event): Lint()
+ref over AppContext, Linter : runLint() — общий алгоритм ниже
+alt runLint() вернул ошибку
+    AppContext -> AppContext : message(err.Error())
+    AppContext -> Renderer : Choose(сообщение, ["ОК"], completeChoice(done))
+    note over AppContext, Document
+        Текст, диагностики, кеш и текущая ошибка сохраняются.
+        Проверка не блокирует дальнейшее редактирование.
+    end note
+else проверка успешна
+    AppContext -> Document : Diagnostics()
+    Document --> AppContext : копия []Diagnostic
+    alt диагностик нет
+        AppContext -> AppContext : currentError = -1; syncDiagnostics()
+        ref over AppContext, Renderer : Передача диагностик в Renderer
+        AppContext -> AppContext : message("Ошибок не найдено")
+        AppContext -> Renderer : Choose(сообщение, ["ОК"], completeChoice(done))
+    else ошибки есть
+        AppContext -> AppContext : currentError = 0; syncDiagnostics()
+        ref over AppContext, Renderer : Передача диагностик в Renderer
+        AppContext -> AppContext : focusError(0)
+        AppContext -> Document : Diagnostics()
+        Document --> AppContext : копия диагностик
+        AppContext -> Renderer : HighlightError(0, start, end)
+    end
+end
+
+== Общий алгоритм runLint() ==
+AppContext -> AppContext : runLint()
+alt linter == nil
+    AppContext -> AppContext : вернуть ошибку недоступности
+else линтер доступен
+    AppContext -> Document : PlainText()
+    Document -> Document : extractPlainText(text)
+    Document --> AppContext : plainText(text, offsets)
+    AppContext -> Linter : Check(plain.text, lintOpts)
+    Linter --> AppContext : lint.Result
+    alt Success == false
+        AppContext -> AppContext : вернуть errors.New(ErrorMessage)
+    else Success == true
+        loop Для каждого lint.Error
+            AppContext -> AppContext : plain.mapRange(Start, End)\nсоздать Diagnostic с позициями исходного текста
+        end
+        AppContext -> Document : SetDiagnostics(diagnostics)
+        Document -> Document : копировать диагностики и Suggestions
+        AppContext -> AppContext : suggCache = пустая map; вернуть nil
+    end
+end
+note over AppContext, Linter
+    Проверка синхронная. Document не зависит от пакета lint.
+    runLint() не обновляет интерфейс и не изменяет текст.
+    При успехе пустой результат также заменяет старые диагностики.
+end note
+
+== Передача диагностик в Renderer ==
+AppContext -> AppContext : syncDiagnostics()
+AppContext -> Document : Diagnostics()
+Document --> AppContext : копия []Diagnostic с копиями Suggestions
+AppContext -> AppContext : создать []ErrorView\nWord, Message, Start, End, Skipped
+AppContext -> Renderer : ShowDiagnostics(views)
+Renderer -> Renderer : views = views; errCount = len(views)\nrefreshStatus()
+note right of Renderer : Выделение выполняется отдельно\nчерез HighlightError() -> area.Select().
+
+== Навигация и выбор ошибки ==
+alt F7 / F8
+    User -> AppContext : NextError() / PrevError()
+    AppContext -> AppContext : moveError(1) / moveError(-1)
+    AppContext -> Document : Diagnostics()
+    Document --> AppContext : копия диагностик
+    opt Есть непропущенная ошибка
+        AppContext -> AppContext : циклически найти следующую / предыдущую\ncurrentError = i; focusError(i)
+        AppContext -> Renderer : HighlightError(i, start, end)
+    end
+else Tab при непустой диагностике
+    User -> AppContext : showErrorList()
+    AppContext -> AppContext : dialog = true
+    AppContext -> Renderer : ShowErrorList(completeChoice(SelectError), focusError)
+    opt Изменение выделения в списке
+        Renderer -> AppContext : focusError(index)
+        AppContext -> Renderer : HighlightError(index, start, end)
+    end
+    opt Подтверждение выбора
+        Renderer -> AppContext : completeChoice(SelectError)(index)
+        AppContext -> AppContext : dismiss()
+        AppContext -> Renderer : dismiss()
+        ref over AppContext, Renderer : SelectError(index) — ниже
+    end
+else F9
+    User -> AppContext : FixError()
+    AppContext -> Document : Diagnostics()
+    Document --> AppContext : копия диагностик
+    opt Диагностики есть
+        AppContext -> Renderer : CursorPos()
+        Renderer --> AppContext : позиция начала выделения
+        AppContext -> AppContext : найти Start <= pos <= End;\nиначе использовать допустимый currentError
+        opt Найден допустимый индекс
+            ref over AppContext, Renderer : SelectError(index) — ниже
+        end
+    end
+end
+
+== SelectError(index): подсказки ==
+AppContext -> Document : Diagnostics()
+Document --> AppContext : копия диагностик
+opt Индекс допустим
+    AppContext -> AppContext : currentError = index; focusError(index)
+    AppContext -> Renderer : HighlightError(index, start, end)
+    AppContext -> AppContext : suggestions(index)
+    AppContext -> Document : Diagnostics()
+    Document --> AppContext : копия диагностик
+    alt Diagnostic.Suggestions != nil
+        AppContext -> AppContext : использовать готовые подсказки
+    else В кеше есть strings.ToLower(Word)
+        AppContext -> Document : SetSuggestions(index, cached)
+        AppContext -> AppContext : использовать копию cached, включая nil
+    else Линтер реализует lint.Suggester
+        AppContext -> Linter : Suggest(word, lintOpts.MaxSuggestions)
+        Linter --> AppContext : []string
+        AppContext -> AppContext : сохранить копию в кеше
+        AppContext -> Document : SetSuggestions(index, suggestions)
+    else Suggester отсутствует
+        AppContext -> AppContext : использовать nil
+    end
+    AppContext -> AppContext : chooseFix(word, suggestions, done); dialog = true
+    AppContext -> Renderer : ChooseFix(word, suggestions, completeChoice(done))
+    Renderer -> User : Варианты исправления, «Пропустить», «Отмена»
+    User -> Renderer : Выбрать действие
+    Renderer -> AppContext : completeChoice(done)(choice)
+    AppContext -> AppContext : dismiss()
+    AppContext -> Renderer : dismiss()
+    alt Выбрана подсказка
+        ref over AppContext, Renderer : applyFix(index, replacement) — ниже
+    else Выбрано «Пропустить»
+        AppContext -> AppContext : skipError(index)
+        AppContext -> Document : SkipError(index)
+        Document -> Document : Skipped = true для допустимого индекса
+        AppContext -> AppContext : syncDiagnostics()
+        ref over AppContext, Renderer : Передача диагностик в Renderer
+        AppContext -> AppContext : moveError(1)
+        opt Найдена непропущенная ошибка
+            AppContext -> Renderer : HighlightError(i, start, end)
+        end
+    else Отмена
+        note over AppContext, Document : Текст и отметки пропуска не меняются.
+    end
+end
+
+== applyFix(index, replacement): исправление и повторная проверка ==
+AppContext -> Document : Diagnostics()
+Document --> AppContext : копия диагностик
+AppContext -> AppContext : запомнить fixPos выбранной ошибки
+AppContext -> Document : ApplyFix(index, replacement)
+alt Неверный индекс, границы или граница внутри UTF-8 символа
+    Document --> AppContext : error, состояние не изменено
+    AppContext -> AppContext : message(err.Error())
+    AppContext -> Renderer : Choose(сообщение, ["ОК"], completeChoice(done))
+else Исправление допустимо
+    Document -> Document : SetText(текст с заменой); diagnostics = nil
+    Document --> AppContext : nil
+    AppContext -> AppContext : suggCache = nil; currentError = -1
+    ref over AppContext, Linter : runLint() — общий алгоритм
+    AppContext -> AppContext : refresh(true)
+    AppContext -> Renderer : Render(Text(), Path(), Modified(), true)
+    alt Повторная проверка не удалась
+        AppContext -> AppContext : message(err.Error())
+        AppContext -> Renderer : Choose(сообщение, ["ОК"], completeChoice(done))
+        AppContext -> AppContext : syncDiagnostics()
+        ref over AppContext, Renderer : Передача диагностик в Renderer
+        note over AppContext, Document
+            Исправленный текст сохраняется; старые диагностики очищены.
+            currentError = -1. После закрытия сообщения можно редактировать.
+        end note
+    else Повторная проверка успешна
+        AppContext -> Document : Diagnostics()
+        Document --> AppContext : копия диагностик
+        AppContext -> AppContext : syncDiagnostics()
+        ref over AppContext, Renderer : Передача диагностик в Renderer
+        alt Ошибок нет
+            AppContext -> AppContext : currentError = -1; message("Ошибок не найдено")
+            AppContext -> Renderer : Choose(сообщение, ["ОК"], completeChoice(done))
+        else Ошибки остались
+            AppContext -> AppContext : выбрать минимальный abs(Start - fixPos)\ncurrentError = target; focusError(target)
+            AppContext -> Renderer : HighlightError(target, start, end)
+        end
+    end
+end
+
+== Ручное редактирование ==
+User -> Renderer : Изменить текст в TextArea
+Renderer -> AppContext : textChanged() — callback TextArea
+opt Renderer.updating == false
+    AppContext -> AppContext : SetText(area.GetText())
+    AppContext -> Document : SetText(text)
+    Document -> Document : text = text; diagnostics = nil
+    AppContext -> AppContext : suggCache = nil; currentError = -1; syncDiagnostics()
+    ref over AppContext, Renderer : Передача диагностик в Renderer
+    AppContext -> AppContext : refresh(false)
+    AppContext -> Renderer : Render(text, path, modified, false)
+end
+note over AppContext, Renderer
+    При Render(..., true) Renderer устанавливает updating на время замены текста.
+    Автоматической проверки при вводе нет; файл на диске здесь не изменяется.
+end note
+@enduml
