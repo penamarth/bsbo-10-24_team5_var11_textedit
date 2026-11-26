@@ -13,6 +13,7 @@ type AppContext struct {
 	files        *FileSystemAPI
 	linter       lint.Linter
 	lintOpts     lint.Options
+	dialog       bool
 	currentError int
 }
 
@@ -25,6 +26,7 @@ func NewAppContext(files *FileSystemAPI, renderer *Renderer, linter lint.Linter)
 		currentError: -1,
 	}
 	a.document = NewDocument(files, linter)
+	a.bindInput()
 	a.refresh(true)
 	return a
 }
@@ -60,7 +62,7 @@ func (a *AppContext) OpenInitial(path string) { a.open(path) }
 func (a *AppContext) open(path string) {
 	d := NewDocument(a.files, a.linter)
 	if err := d.Open(path); err != nil {
-		a.renderer.Message(err.Error())
+		a.message(err.Error())
 		return
 	}
 	a.document = d
@@ -79,7 +81,7 @@ func (a *AppContext) New() {
 }
 
 func (a *AppContext) Open() {
-	a.renderer.AskPath("Открыть файл", "", func(path string) {
+	a.askPath("Открыть файл", "", func(path string) {
 		a.guard(func() { a.open(path) })
 	})
 }
@@ -93,7 +95,7 @@ func (a *AppContext) guard(continuation func()) {
 		continuation()
 		return
 	}
-	a.renderer.Choose("Есть несохранённые изменения.", []string{"Сохранить", "Не сохранять", "Отмена"}, func(index int) {
+	a.choose("Есть несохранённые изменения.", []string{"Сохранить", "Не сохранять", "Отмена"}, func(index int) {
 		switch index {
 		case 0:
 			a.save(false, continuation)
@@ -106,7 +108,7 @@ func (a *AppContext) guard(continuation func()) {
 func (a *AppContext) save(as bool, continuation func()) {
 	write := func(path string) {
 		if err := a.document.Save(path); err != nil {
-			a.renderer.Message(err.Error())
+			a.message(err.Error())
 			return
 		}
 		a.refresh(false)
@@ -116,15 +118,15 @@ func (a *AppContext) save(as bool, continuation func()) {
 		write(a.document.Path())
 		return
 	}
-	a.renderer.AskPath("Сохранить как", a.document.Path(), func(path string) {
+	a.askPath("Сохранить как", a.document.Path(), func(path string) {
 		abs, err := filepath.Abs(path)
 		if err != nil {
-			a.renderer.Message(err.Error())
+			a.message(err.Error())
 			return
 		}
 		_, err = os.Lstat(abs)
 		if err == nil && abs != a.document.Path() {
-			a.renderer.Choose("Заменить существующий файл?", []string{"Заменить", "Отмена"}, func(index int) {
+			a.choose("Заменить существующий файл?", []string{"Заменить", "Отмена"}, func(index int) {
 				if index == 0 {
 					write(abs)
 				}
@@ -132,7 +134,7 @@ func (a *AppContext) save(as bool, continuation func()) {
 			return
 		}
 		if err != nil && !os.IsNotExist(err) {
-			a.renderer.Message(err.Error())
+			a.message(err.Error())
 			return
 		}
 		write(abs)
@@ -142,14 +144,14 @@ func (a *AppContext) save(as bool, continuation func()) {
 func (a *AppContext) Lint() {
 	res := a.document.RunLint(a.lintOpts)
 	if !res.Success {
-		a.renderer.Message(res.ErrorMessage)
+		a.message(res.ErrorMessage)
 		return
 	}
 	diagnostics := a.document.Diagnostics()
 	if len(diagnostics) == 0 {
 		a.currentError = -1
 		a.syncDiagnostics()
-		a.renderer.Message("Ошибок не найдено")
+		a.message("Ошибок не найдено")
 		return
 	}
 	a.currentError = 0
@@ -213,7 +215,7 @@ func (a *AppContext) SelectError(index int) {
 	a.focusError(index)
 	d := diagnostics[index]
 	suggestions := a.document.Suggestions(index)
-	a.renderer.ChooseFix(d.Word, suggestions, func(choice int) {
+	a.chooseFix(d.Word, suggestions, func(choice int) {
 		switch {
 		case choice >= 0 && choice < len(suggestions):
 			a.applyFix(index, suggestions[choice])
@@ -231,7 +233,7 @@ func (a *AppContext) applyFix(index int, replacement string) {
 	res := a.document.ApplyFix(index, replacement)
 	a.refresh(true)
 	if !res.Success {
-		a.renderer.Message(res.ErrorMessage)
+		a.message(res.ErrorMessage)
 		a.syncDiagnostics()
 		return
 	}
@@ -239,7 +241,7 @@ func (a *AppContext) applyFix(index int, replacement string) {
 	a.syncDiagnostics()
 	if len(diagnostics) == 0 {
 		a.currentError = -1
-		a.renderer.Message("Ошибок не найдено")
+		a.message("Ошибок не найдено")
 		return
 	}
 

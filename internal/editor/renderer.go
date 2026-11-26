@@ -16,20 +16,6 @@ type ErrorView struct {
 	Skipped bool
 }
 
-type Commands struct {
-	Change      func(string)
-	New         func()
-	Open        func()
-	Save        func()
-	SaveAs      func()
-	Lint        func()
-	NextError   func()
-	PrevError   func()
-	FixError    func()
-	SelectError func(int)
-	Quit        func()
-}
-
 type Renderer struct {
 	app       *tview.Application
 	pages     *tview.Pages
@@ -43,8 +29,6 @@ type Renderer struct {
 	path      string
 	modified  bool
 	updating  bool
-	dialog    bool
-	commands  Commands
 }
 
 func NewRenderer() *Renderer {
@@ -63,61 +47,6 @@ func NewRenderer() *Renderer {
 	r.pages.AddPage("editor", r.root, true, true)
 	r.app.SetRoot(r.pages, true).EnablePaste(true)
 	return r
-}
-
-func (r *Renderer) Bind(c Commands) {
-	r.commands = c
-	r.area.SetChangedFunc(func() {
-		if !r.updating {
-			c.Change(r.area.GetText())
-		}
-	})
-	r.app.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
-
-		if event.Key() == tcell.KeyCtrlC {
-			if r.dialog {
-				r.dismiss()
-				return nil
-			}
-			return tcell.NewEventKey(tcell.KeyCtrlQ, 0, tcell.ModNone)
-		}
-		if r.dialog {
-			return event
-		}
-		if event.Key() == tcell.KeyTab && r.errCount > 0 {
-			r.showErrorList()
-			return nil
-		}
-		if event.Key() >= tcell.KeyF1 && event.Key() <= tcell.KeyF10 {
-
-			r.area.InputHandler()(event, func(p tview.Primitive) { r.app.SetFocus(p) })
-		}
-		switch event.Key() {
-		case tcell.KeyF1:
-			r.Message("F2 — сохранить; F3 — открыть; F4 — новый\nF5 — проверить правописание; F7/F8 — ошибки; F9 — исправить\nF6 — сохранить как; F10 — выйти\nCtrl-Z — отменить; Ctrl-Y — повторить\nShift + стрелки — выделение\nCtrl-C / Ctrl-X / Ctrl-V — внутренний буфер\nTab — список ошибок; Escape — отменить диалог")
-		case tcell.KeyF2:
-			c.Save()
-		case tcell.KeyF3:
-			c.Open()
-		case tcell.KeyF4:
-			c.New()
-		case tcell.KeyF5:
-			c.Lint()
-		case tcell.KeyF6:
-			c.SaveAs()
-		case tcell.KeyF7:
-			c.NextError()
-		case tcell.KeyF8:
-			c.PrevError()
-		case tcell.KeyF9:
-			c.FixError()
-		case tcell.KeyF10:
-			c.Quit()
-		default:
-			return event
-		}
-		return nil
-	})
 }
 
 func (r *Renderer) Render(text, path string, modified, replace bool) {
@@ -178,15 +107,7 @@ func (r *Renderer) ChooseFix(word string, suggestions []string, done func(int)) 
 	}
 	buttons := append(append([]string{}, suggestions...), "Пропустить", "Отмена")
 	modal := tview.NewModal().SetText(tview.Escape("Ошибка: " + word)).AddButtons(buttons)
-	modal.SetDoneFunc(func(index int, _ string) { r.dismiss(); done(index) })
-	modal.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
-		if event.Key() == tcell.KeyEscape {
-			r.dismiss()
-			return nil
-		}
-		return event
-	})
-	r.dialog = true
+	modal.SetDoneFunc(func(index int, _ string) { done(index) })
 	r.pages.AddPage("dialog", modal, true, true)
 	r.app.SetFocus(modal)
 }
@@ -196,16 +117,9 @@ func (r *Renderer) chooseFixAnchored(word string, suggestions []string, done fun
 	items := append(append([]string{}, suggestions...), "Пропустить", "Отмена")
 	for i, item := range items {
 		j := i
-		list.AddItem(item, "", 0, func() { r.dismiss(); done(j) })
+		list.AddItem(item, "", 0, func() { done(j) })
 	}
 	list.SetBorder(true).SetTitle(" " + tview.Escape(word) + " ")
-	list.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
-		if event.Key() == tcell.KeyEscape {
-			r.dismiss()
-			return nil
-		}
-		return event
-	})
 
 	_, _, toRow, toCol := r.area.GetCursor()
 	rowOff, colOff := r.area.GetOffset()
@@ -239,12 +153,11 @@ func (r *Renderer) chooseFixAnchored(word string, suggestions []string, done fun
 	}
 	grid := tview.NewGrid().SetColumns(x, w, 0).SetRows(y, h, 0).
 		AddItem(list, 0, 1, 1, 1, 0, 0, true)
-	r.dialog = true
 	r.pages.AddPage("dialog", grid, true, true)
 	r.app.SetFocus(list)
 }
 
-func (r *Renderer) showErrorList() {
+func (r *Renderer) ShowErrorList(selected, changed func(int)) {
 	list := tview.NewList()
 	for i, v := range r.views {
 		j, v := i, v
@@ -252,27 +165,11 @@ func (r *Renderer) showErrorList() {
 		if v.Skipped {
 			label += " (пропущена)"
 		}
-		list.AddItem(label, "", 0, func() {
-			r.dismiss()
-			if r.commands.SelectError != nil {
-				r.commands.SelectError(j)
-			}
-		})
+		list.AddItem(label, "", 0, func() { selected(j) })
 	}
 	list.SetBorder(true).SetTitle(" Ошибки ")
-	list.SetChangedFunc(func(index int, _ string, _ string, _ rune) {
-		if index >= 0 && index < len(r.views) {
-			v := r.views[index]
-			r.area.Select(v.Start, v.End)
-		}
-	})
-	list.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
-		if event.Key() == tcell.KeyEscape {
-			r.dismiss()
-			return nil
-		}
-		return event
-	})
+	list.SetChangedFunc(func(index int, _ string, _ string, _ rune) { changed(index) })
+
 	h := len(r.views) + 2
 	if h > 15 {
 		h = 15
@@ -281,7 +178,6 @@ func (r *Renderer) showErrorList() {
 }
 
 func (r *Renderer) show(primitive tview.Primitive, width, height int) {
-	r.dialog = true
 	grid := tview.NewGrid().SetColumns(0, width, 0).SetRows(0, height, 0).
 		AddItem(primitive, 1, 1, 1, 1, 0, 0, true)
 	r.pages.AddPage("dialog", grid, true, true)
@@ -290,52 +186,27 @@ func (r *Renderer) show(primitive tview.Primitive, width, height int) {
 
 func (r *Renderer) dismiss() {
 	r.pages.RemovePage("dialog")
-	r.dialog = false
 	r.app.SetFocus(r.area)
 }
 
 func (r *Renderer) Choose(message string, buttons []string, done func(int)) {
 	modal := tview.NewModal().SetText(tview.Escape(message)).AddButtons(buttons)
-	modal.SetDoneFunc(func(index int, _ string) { r.dismiss(); done(index) })
-	modal.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
-		if event.Key() == tcell.KeyEscape {
-			r.dismiss()
-			return nil
-		}
-		return event
-	})
+	modal.SetDoneFunc(func(index int, _ string) { done(index) })
 
-	r.dialog = true
 	r.pages.AddPage("dialog", modal, true, true)
 	r.app.SetFocus(modal)
 }
 
-func (r *Renderer) Message(message string) { r.Choose(message, []string{"ОК"}, func(int) {}) }
-
-func (r *Renderer) AskPath(title, initial string, done func(string)) {
+// AskPath only builds the form and forwards widget events to the controller.
+func (r *Renderer) AskPath(title, initial string, done func(string), cancel func(), input func(*tcell.EventKey, string) *tcell.EventKey) {
 	form := tview.NewForm()
 	form.AddInputField("Путь", initial, 0, nil, nil)
-	accept := func() {
-		path := form.GetFormItem(0).(*tview.InputField).GetText()
-		if path == "" {
-			return
-		}
-		r.dismiss()
-		done(path)
-	}
-	form.AddButton("ОК", accept).AddButton("Отмена", r.dismiss)
+	field := form.GetFormItem(0).(*tview.InputField)
+	form.AddButton("ОК", func() { done(field.GetText()) }).AddButton("Отмена", cancel)
 	form.SetBorder(true).SetTitle(title)
-	form.SetCancelFunc(r.dismiss)
-	form.GetFormItem(0).(*tview.InputField).SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
-		if event.Key() == tcell.KeyEscape {
-			r.dismiss()
-			return nil
-		}
-		if event.Key() == tcell.KeyEnter {
-			accept()
-			return nil
-		}
-		return event
+	form.SetCancelFunc(cancel)
+	field.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
+		return input(event, field.GetText())
 	})
 	r.show(form, 64, 7)
 }

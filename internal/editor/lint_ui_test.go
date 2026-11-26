@@ -17,19 +17,6 @@ func terminalWithLinter(t *testing.T, linter lint.Linter) (*AppContext, *Rendere
 	screen.SetSize(100, 30)
 	t.Cleanup(screen.Fini)
 	a := NewAppContext(NewFileSystemAPI(), r, linter)
-	r.Bind(Commands{
-		Change:      a.SetText,
-		New:         a.New,
-		Open:        a.Open,
-		Save:        a.Save,
-		SaveAs:      a.SaveAs,
-		Lint:        a.Lint,
-		NextError:   a.NextError,
-		PrevError:   a.PrevError,
-		FixError:    a.FixError,
-		SelectError: a.SelectError,
-		Quit:        a.Quit,
-	})
 	r.app.SetFocus(r.area)
 	draw := func() { r.pages.SetRect(0, 0, 100, 30); r.pages.Draw(screen); screen.Show() }
 	draw()
@@ -58,12 +45,12 @@ func TestTerminalLintHighlightsAndFixes(t *testing.T) {
 	}
 
 	key(tcell.KeyF9, 0)
-	if !r.dialog {
+	if !a.dialog {
 		t.Fatal("fix dropdown not opened")
 	}
 	key(tcell.KeyEnter, 0)
 
-	if !r.dialog {
+	if !a.dialog {
 		t.Fatal("missing 'no errors' message")
 	}
 	key(tcell.KeyEscape, 0)
@@ -79,7 +66,7 @@ func TestTerminalLintNoErrorsAndSkip(t *testing.T) {
 	a, r, key := terminalWithLinter(t, lint.NewTextLinter(nil))
 	typeText(key, "программа")
 	key(tcell.KeyF5, 0)
-	if !r.dialog || r.errCount != 0 {
+	if !a.dialog || r.errCount != 0 {
 		t.Fatal("missing 'no errors' message")
 	}
 	key(tcell.KeyEscape, 0)
@@ -130,10 +117,10 @@ func TestTerminalLintNavigation(t *testing.T) {
 }
 
 func TestTerminalLintFailureDoesNotBlock(t *testing.T) {
-	a, r, key := terminalWithLinter(t, &fakeLinter{result: lint.Result{Success: false, ErrorMessage: "сбой"}})
+	a, _, key := terminalWithLinter(t, &fakeLinter{result: lint.Result{Success: false, ErrorMessage: "сбой"}})
 	typeText(key, "текст")
 	key(tcell.KeyF5, 0)
-	if !r.dialog {
+	if !a.dialog {
 		t.Fatal("failure not notified")
 	}
 	key(tcell.KeyEscape, 0)
@@ -144,20 +131,20 @@ func TestTerminalLintFailureDoesNotBlock(t *testing.T) {
 }
 
 func TestTerminalLintListEnterOpensDialog(t *testing.T) {
-	_, r, key := terminalWithLinter(t, lint.NewTextLinter(nil))
+	a, _, key := terminalWithLinter(t, lint.NewTextLinter(nil))
 	typeText(key, "програму")
 	key(tcell.KeyF5, 0)
 	key(tcell.KeyTab, 0)
-	if !r.dialog {
+	if !a.dialog {
 		t.Fatal("tab did not open error list")
 	}
 	key(tcell.KeyEnter, 0)
 
-	if !r.dialog {
+	if !a.dialog {
 		t.Fatal("list enter did not open fix dropdown")
 	}
 	key(tcell.KeyEscape, 0)
-	if r.dialog {
+	if a.dialog {
 		t.Fatal("escape did not close dropdown")
 	}
 }

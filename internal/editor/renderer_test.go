@@ -18,7 +18,6 @@ func terminal(t *testing.T) (*AppContext, *Renderer, func(tcell.Key, rune)) {
 	screen.SetSize(100, 30)
 	t.Cleanup(screen.Fini)
 	a := NewAppContext(NewFileSystemAPI(), r, nil)
-	r.Bind(Commands{Change: a.SetText, New: a.New, Open: a.Open, Save: a.Save, SaveAs: a.SaveAs, Quit: a.Quit})
 	r.app.SetFocus(r.area)
 	draw := func() { r.pages.SetRect(0, 0, 100, 30); r.pages.Draw(screen); screen.Show() }
 	draw()
@@ -55,7 +54,7 @@ func TestTerminalSaveUndoAndOpen(t *testing.T) {
 	if err != nil || string(data) != "Привет" {
 		t.Fatalf("save: %q %v", data, err)
 	}
-	if a.document.Modified() || r.dialog {
+	if a.document.Modified() || a.dialog {
 		t.Fatal("save did not finish")
 	}
 	key(tcell.KeyRune, '!')
@@ -81,14 +80,14 @@ func TestTerminalSaveUndoAndOpen(t *testing.T) {
 }
 
 func TestTerminalGuardsAndFailedSave(t *testing.T) {
-	a, r, key := terminal(t)
+	a, _, key := terminal(t)
 	typeText(key, "важно")
 	key(tcell.KeyF4, 0)
-	if !r.dialog {
+	if !a.dialog {
 		t.Fatal("missing unsaved warning")
 	}
 	key(tcell.KeyEscape, 0)
-	if a.document.Text() != "важно" || r.dialog {
+	if a.document.Text() != "важно" || a.dialog {
 		t.Fatal("cancel lost text")
 	}
 	key(tcell.KeyF4, 0)
@@ -101,14 +100,14 @@ func TestTerminalGuardsAndFailedSave(t *testing.T) {
 	key(tcell.KeyEnter, 0)
 	typeText(key, filepath.Join(t.TempDir(), "missing", "file"))
 	key(tcell.KeyEnter, 0)
-	if !r.dialog || a.document.Text() != "важно" || !a.document.Modified() {
+	if !a.dialog || a.document.Text() != "важно" || !a.document.Modified() {
 		t.Fatal("failed save lost text")
 	}
 	key(tcell.KeyEscape, 0)
 	key(tcell.KeyF4, 0)
 	key(tcell.KeyRight, 0)
 	key(tcell.KeyEnter, 0)
-	if a.document.Text() != "" || r.dialog {
+	if a.document.Text() != "" || a.dialog {
 		t.Fatal("discard did not create new buffer")
 	}
 }
@@ -139,7 +138,7 @@ func TestTerminalOverwriteAndReadFailure(t *testing.T) {
 	key(tcell.KeyF3, 0)
 	typeText(key, path+".missing")
 	key(tcell.KeyEnter, 0)
-	if !r.dialog || a.document.Text() != "new" {
+	if !a.dialog || a.document.Text() != "new" {
 		t.Fatal("failed open replaced buffer")
 	}
 	key(tcell.KeyEscape, 0)
@@ -148,7 +147,7 @@ func TestTerminalOverwriteAndReadFailure(t *testing.T) {
 		t.Fatal("status not updated")
 	}
 	key(tcell.KeyF10, 0)
-	if !r.dialog {
+	if !a.dialog {
 		t.Fatal("quit bypassed guard")
 	}
 	key(tcell.KeyEscape, 0)
