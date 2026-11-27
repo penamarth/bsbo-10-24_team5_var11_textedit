@@ -26,3 +26,22 @@ func TestTypstFormatterPreservesMeaningfulWhitespaceAndImports(t *testing.T) {
 		t.Fatalf("second format: got %q, error %v", again, err)
 	}
 }
+
+func TestTypstFormatterKeepsConsistentCRLF(t *testing.T) {
+	requireTypstyle(t)
+	got, err := (TypstFormatter{}).Format("#let sum(a,b)=a+b\r\n\r\nText.\r\n")
+	want := "#let sum(a, b) = a + b\r\n\r\nText.\r\n"
+	if err != nil || got != want {
+		t.Fatalf("format: got %q, error %v; want %q", got, err, want)
+	}
+}
+
+func TestTypstFormatterMixedLineEndingsFollowTypstylePolicy(t *testing.T) {
+	requireTypstyle(t)
+	source := "#let sum(a,b)=a+b\r\n\nText.\r\nSecond.\n"
+	want := "#let sum(a, b) = a + b\n\nText.\nSecond.\n"
+	got, err := (TypstFormatter{}).Format(source)
+	if err != nil || got != want {
+		t.Fatalf("format: got %q, error %v; want %q", got, err, want)
+	}
+}

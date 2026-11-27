@@ -39,6 +39,8 @@ func TestTerminalTypstFormatsUnsavedSourceAndUndo(t *testing.T) {
 	if disk, err := os.ReadFile(path); err != nil || string(disk) != original {
 		t.Fatalf("format changed disk: %q, %v", disk, err)
 	}
+	// A second, unchanged format must not add another undo step.
+	key(tcell.KeyF11, 0)
 	key(tcell.KeyCtrlZ, 0)
 	if got := a.document.Text(); got != before || !a.document.Modified() {
 		t.Fatalf("undo: document=%q modified=%v", got, a.document.Modified())
@@ -132,6 +134,7 @@ func testTypstFailure(t *testing.T, reason string) {
 		t.Fatalf("failure: dialog=%v text=%q modified=%v", a.dialog, a.document.Text(), a.document.Modified())
 	}
 	assertDialogContains(t, r, reason)
+	assertDialogContains(t, r, "ОК")
 	if disk, err := os.ReadFile(path); err != nil || string(disk) != original {
 		t.Fatalf("failure changed disk: %q, %v", disk, err)
 	}
@@ -144,4 +147,26 @@ func testTypstFailure(t *testing.T, reason string) {
 	if got := a.document.Text(); got != original+"!" {
 		t.Fatalf("redo after failure: text=%q", got)
 	}
+}
+
+func TestTerminalTypstLongFailureShowsReason(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the failing formatter fixture uses a POSIX shell")
+	}
+	dir := t.TempDir()
+	executable := filepath.Join(dir, "typstyle")
+	script := `#!/bin/sh
+printf 'IMPORTANT REASON: broken formatter\n' >&2
+i=0
+while [ "$i" -lt 30 ]; do
+  printf 'diagnostic line %s\n' "$i" >&2
+  i=$((i+1))
+done
+exit 42
+`
+	if err := os.WriteFile(executable, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	testTypstFailure(t, "IMPORTANT REASON")
 }
