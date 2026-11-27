@@ -1,6 +1,11 @@
 package editor
 
-import "strings"
+import (
+	"bytes"
+	"fmt"
+	"os/exec"
+	"strings"
+)
 
 // Formatter transforms a document's source without changing the document.
 type Formatter interface {
@@ -23,4 +28,26 @@ func (TextFormatter) Format(text string) (string, error) {
 	}
 	formatted.WriteString(strings.TrimRight(text[start:], " \t"))
 	return formatted.String(), nil
+}
+
+// TypstFormatter formats a complete Typst source using the typstyle executable.
+type TypstFormatter struct{}
+
+func (TypstFormatter) Format(text string) (string, error) {
+	cmd := exec.Command("typstyle", "--no-reorder-import-items", "--wrap-text=none")
+	cmd.Stdin = strings.NewReader(text)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	reason := strings.TrimSpace(stderr.String())
+	if err != nil {
+		if reason != "" {
+			return "", fmt.Errorf("Typstyle: %s: %w", reason, err)
+		}
+		return "", fmt.Errorf("Typstyle: %w", err)
+	}
+	if reason != "" {
+		return "", fmt.Errorf("Typstyle: %s", reason)
+	}
+	return string(out), nil
 }

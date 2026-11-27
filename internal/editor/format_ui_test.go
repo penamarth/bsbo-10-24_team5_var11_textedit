@@ -95,7 +95,7 @@ func TestTerminalFormatIsSeparateFromFollowingTyping(t *testing.T) {
 }
 
 func TestTerminalFormatUnsupportedDocument(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "document.typ")
+	path := filepath.Join(t.TempDir(), "document.md")
 	if err := os.WriteFile(path, []byte("source  "), 0600); err != nil {
 		t.Fatal(err)
 	}

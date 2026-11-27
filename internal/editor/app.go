@@ -97,11 +97,17 @@ func (a *AppContext) Quit()   { a.guard(a.renderer.Stop) }
 
 func (a *AppContext) Format() {
 	path := a.document.Path()
-	if path != "" && !strings.EqualFold(filepath.Ext(path), ".txt") {
+	var formatter Formatter
+	switch {
+	case path == "" || strings.EqualFold(filepath.Ext(path), ".txt"):
+		formatter = TextFormatter{}
+	case strings.EqualFold(filepath.Ext(path), ".typ"):
+		formatter = TypstFormatter{}
+	default:
 		a.message("Для этого формата нет форматтера")
 		return
 	}
-	formatted, err := a.document.Format(TextFormatter{})
+	formatted, err := a.document.Format(formatter)
 	if err != nil {
 		a.message(err.Error())
 		return
