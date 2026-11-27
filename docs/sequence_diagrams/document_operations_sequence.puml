@@ -1,0 +1,78 @@
+@startuml
+title Операции с документом — успешные сценарии
+actor "Пользователь" as User
+participant AppContext
+participant Document
+participant FileSystemAPI
+participant Renderer
+
+== Инициализация ==
+AppContext -> Document : NewDocument()
+AppContext -> AppContext : bindInput()
+AppContext -> Renderer : Render — показать пустой документ
+
+== Открытие и создание ==
+alt F3 — открыть
+    User -> AppContext : Open()
+    AppContext -> Renderer : Запросить путь
+    User -> AppContext : Подтвердить путь
+else F4 — создать
+    User -> AppContext : New()
+end
+ref over User, Renderer : Защита несохранённых изменений
+alt Пользователь выбрал открытие файла
+    AppContext -> FileSystemAPI : Read(path)
+    FileSystemAPI --> AppContext : данные файла
+    AppContext -> Document : NewDocument()
+    AppContext -> Document : load(path, data)
+else Пользователь выбрал создание
+    AppContext -> Document : NewDocument()
+end
+AppContext -> AppContext : Сделать новый экземпляр документа текущим
+AppContext -> Renderer : Показать текущий документ
+
+== Редактирование ==
+User -> Renderer : Изменить текст
+Renderer -> AppContext : Событие изменения текста
+AppContext -> Document : SetText(text)
+AppContext -> Renderer : Обновить признак изменений
+
+== Сохранение ==
+User -> AppContext : F2 — Save() / F6 — SaveAs()
+ref over AppContext, Renderer : Сохранение файла
+
+== Сохранение файла ==
+opt «Сохранить как» или первое сохранение
+    AppContext -> Renderer : Запросить путь
+    User -> AppContext : Подтвердить путь
+    AppContext -> FileSystemAPI : Exists(path)
+    opt Выбран другой существующий файл
+        AppContext -> Renderer : Запросить подтверждение замены
+        User -> AppContext : Подтвердить замену
+    end
+end
+AppContext -> Document : bytesForSave()
+Document --> AppContext : data
+AppContext -> FileSystemAPI : Write(path, data)
+FileSystemAPI --> AppContext : запись завершена
+AppContext -> Document : markSaved(path, data)
+AppContext -> Renderer : Показать статус «Сохранён»
+
+== Защита несохранённых изменений ==
+AppContext -> Document : Modified()
+opt Есть изменения
+    AppContext -> Renderer : Запросить решение пользователя
+    alt Сохранить
+        User -> AppContext : Сохранить изменения
+        ref over AppContext, Renderer : Сохранение файла
+    else Не сохранять
+        User -> AppContext : Продолжить без сохранения
+    end
+end
+AppContext -> AppContext : Продолжить операцию
+
+== Выход ==
+User -> AppContext : F10 — Quit()
+ref over User, Renderer : Защита несохранённых изменений
+AppContext -> Renderer : Stop()
+@enduml

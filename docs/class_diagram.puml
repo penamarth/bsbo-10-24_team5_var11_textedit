@@ -1,0 +1,85 @@
+@startuml
+title Диаграмма классов текстового редактора
+hide empty members
+skinparam classAttributeIconSize 0
+
+class AppContext {
+  +New()
+  +Open()
+  +Save()
+  +SaveAs()
+  +Lint()
+  +FixError()
+}
+class Document {
+  -path : string
+  -text : string
+  -savedText : string
+  +Modified() : bool
+  -load(path, data) : error
+  -bytesForSave() : []byte
+  -markSaved(path, data)
+  +SetText(text)
+  +SetDiagnostics(diagnostics)
+  +ApplyFix(index, replacement) : error
+}
+class Diagnostic {
+  Start, End : int
+  Word, Message : string
+  Suggestions : []string
+  Skipped : bool
+}
+class Renderer {
+  +Render(text, path, modified, replace)
+  +ShowDiagnostics(views)
+}
+class FileSystemAPI {
+  +Exists(path)
+  +Read(path)
+  +Write(path, data)
+}
+class ErrorView
+AppContext *-- "1" Document
+Document *-- "0..*" Diagnostic
+AppContext --> FileSystemAPI
+AppContext --> Renderer
+Renderer --> ErrorView
+
+package "Проверка правописания" {
+  interface Linter {
+    +Check(plainText, opts) : lint.Result
+    +Suggest(word, max) : []string
+  }
+  class TextLinter
+  class HunspellLinter
+  class "lint.Result" as LintResult
+  class "lint.Error" as LintError
+  LintResult *-- "0..*" LintError
+  Linter ..> LintResult
+  TextLinter ..|> Linter
+  HunspellLinter ..|> Linter
+}
+AppContext --> Linter
+
+interface Formatter {
+  +format(text)
+}
+class TextFormatter
+TextFormatter ..|> Formatter
+AppContext --> Formatter
+class SyntaxHighlighter {
+  +highlight(text, format)
+}
+Renderer --> SyntaxHighlighter
+
+package "Средства Typst" {
+  class TypstLSP <<Адаптер>>
+  class TypstCLIAdapter <<Адаптер>>
+  class "Вариант дополнения" as Completion
+  class "Результат компиляции" as Compilation
+  TypstLSP ..> Completion
+  TypstCLIAdapter ..> Compilation
+}
+AppContext --> TypstLSP
+AppContext --> TypstCLIAdapter
+@enduml
