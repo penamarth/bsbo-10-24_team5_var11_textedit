@@ -31,6 +31,10 @@ func (a *AppContext) handleInput(event *tcell.EventKey) *tcell.EventKey {
 		}
 		return event
 	}
+	if event.Key() == tcell.KeyEnter && a.renderer.app.GetFocus() == a.renderer.area && a.document.newline == "\r\n" {
+		a.renderer.replaceSelectionWithUndo("\r\n")
+		return nil
+	}
 	if event.Key() == tcell.KeyTab && len(a.document.Diagnostics()) > 0 {
 		a.showErrorList()
 		return nil

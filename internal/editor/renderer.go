@@ -77,12 +77,21 @@ func (r *Renderer) Render(text, path string, modified, replace bool) {
 
 // replaceWithUndo applies the whole buffer as an edit between undo groups.
 func (r *Renderer) replaceWithUndo(text string) {
+	r.replaceRangeWithUndo(0, len(r.area.GetText()), text)
+}
+
+func (r *Renderer) replaceSelectionWithUndo(text string) {
+	_, start, end := r.area.GetSelection()
+	r.replaceRangeWithUndo(start, end, text)
+}
+
+func (r *Renderer) replaceRangeWithUndo(start, end int, text string) {
 	endGroup := func() {
 		event := tcell.NewEventKey(tcell.KeyF11, 0, tcell.ModNone)
 		r.area.InputHandler()(event, func(p tview.Primitive) { r.app.SetFocus(p) })
 	}
 	endGroup()
-	r.area.Replace(0, len(r.area.GetText()), text)
+	r.area.Replace(start, end, text)
 	endGroup()
 }
 

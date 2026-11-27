@@ -20,13 +20,13 @@ func TestTerminalFormatWholeDocumentAndUndo(t *testing.T) {
 	r.area.Select(len(a.document.Text()), len(a.document.Text()))
 	typeText(key, " edit  ")
 	key(tcell.KeyTab, 0)
-	before := "first \t\n   second  \nlast edit  \t"
+	before := "first \t\r\n   second  \r\nlast edit  \t"
 	if a.document.Text() != before {
 		t.Fatalf("input: got %q, want %q", a.document.Text(), before)
 	}
 	r.area.Select(0, len("first"))
 	key(tcell.KeyF11, 0)
-	want := "first\n   second\nlast edit"
+	want := "first\r\n   second\r\nlast edit"
 	if r.area.GetText() != want || a.document.Text() != want || !a.document.Modified() ||
 		!strings.Contains(r.status.GetText(false), "несохранённые") {
 		t.Fatalf("format: area=%q document=%q modified=%v", r.area.GetText(), a.document.Text(), a.document.Modified())
@@ -129,5 +129,92 @@ func TestTerminalFormatBlockedByDialog(t *testing.T) {
 	key(tcell.KeyF11, 0)
 	if a.document.Text() != "text" {
 		t.Fatal("format command did not work after closing the dialog")
+	}
+}
+
+func TestTerminalFormatPreservesMixedLineEndingsOnSave(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "mixed.txt")
+	if err := os.WriteFile(path, []byte("a  \r\nb  \nc  "), 0600); err != nil {
+		t.Fatal(err)
+	}
+	a, _, key := terminal(t)
+	a.OpenInitial(path)
+	key(tcell.KeyF11, 0)
+	key(tcell.KeyF2, 0)
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "a\r\nb\nc"; string(got) != want {
+		t.Fatalf("saved line endings: got %q, want %q", got, want)
+	}
+}
+
+func TestTerminalFormatPreservesPastedLineEndingsAndUndo(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "mixed.txt")
+	original := "\ufeffa  \r\nb  "
+	if err := os.WriteFile(path, []byte(original), 0600); err != nil {
+		t.Fatal(err)
+	}
+	a, r, key := terminal(t)
+	a.OpenInitial(path)
+	r.area.Select(len(a.document.Text()), len(a.document.Text()))
+	r.area.SetClipboard(nil, func() string { return "\nc\t" })
+	key(tcell.KeyCtrlV, 0)
+	before := "a  \r\nb  \nc\t"
+	if got := a.document.Text(); got != before {
+		t.Fatalf("paste: got %q, want %q", got, before)
+	}
+	key(tcell.KeyF11, 0)
+	want := "a\r\nb\nc"
+	if got := a.document.Text(); got != want {
+		t.Fatalf("format: got %q, want %q", got, want)
+	}
+	if disk, err := os.ReadFile(path); err != nil || string(disk) != original {
+		t.Fatalf("format changed the file: %q, %v", disk, err)
+	}
+	key(tcell.KeyCtrlZ, 0)
+	if got := a.document.Text(); got != before || !a.document.Modified() {
+		t.Fatalf("undo: got %q, modified=%v", got, a.document.Modified())
+	}
+	key(tcell.KeyCtrlY, 0)
+	key(tcell.KeyF2, 0)
+	if disk, err := os.ReadFile(path); err != nil || string(disk) != "\ufeff"+want {
+		t.Fatalf("save: %q, %v", disk, err)
+	}
+	if a.document.Modified() {
+		t.Fatal("saved document is still marked modified")
+	}
+}
+
+func TestTerminalCRLFNewlineIsUndoable(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "crlf.txt")
+	if err := os.WriteFile(path, []byte("one\r\ntwo"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	a, r, key := terminal(t)
+	a.OpenInitial(path)
+	r.area.Select(len("one"), len("one"))
+	key(tcell.KeyEnter, 0)
+	if got := a.document.Text(); got != "one\r\n\r\ntwo" {
+		t.Fatalf("insert newline: %q", got)
+	}
+	key(tcell.KeyRune, 'X')
+	if got := a.document.Text(); got != "one\r\nX\r\ntwo" {
+		t.Fatalf("typing after newline: %q", got)
+	}
+	key(tcell.KeyCtrlZ, 0)
+	if got := a.document.Text(); got != "one\r\n\r\ntwo" {
+		t.Fatalf("undo typing: %q", got)
+	}
+	key(tcell.KeyCtrlZ, 0)
+	if got := a.document.Text(); got != "one\r\ntwo" || a.document.Modified() {
+		t.Fatalf("undo newline: %q, modified=%v", got, a.document.Modified())
+	}
+	key(tcell.KeyCtrlY, 0)
+	key(tcell.KeyCtrlY, 0)
+	key(tcell.KeyF2, 0)
+	if disk, err := os.ReadFile(path); err != nil || string(disk) != "one\r\nX\r\ntwo" {
+		t.Fatalf("save: %q, %v", disk, err)
 	}
 }

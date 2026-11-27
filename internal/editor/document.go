@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
-	"strings"
 	"unicode/utf8"
 )
 
@@ -64,7 +63,8 @@ func (d *Document) Open(path string) error {
 	if bytes.Contains(content, []byte("\r\n")) {
 		newline = "\r\n"
 	}
-	text := strings.ReplaceAll(string(content), "\r\n", "\n")
+	// Keep original line endings in the editor so undo and save preserve them.
+	text := string(content)
 	d.text, d.savedText, d.path = text, text, abs
 	d.bom, d.newline, d.original = bom, newline, bytes.Clone(data)
 	d.diagnostics = nil
@@ -79,7 +79,7 @@ func (d *Document) Save(path string) error {
 	if err != nil {
 		return err
 	}
-	data := []byte(strings.ReplaceAll(d.text, "\n", d.newline))
+	data := []byte(d.text)
 	if d.bom {
 		data = append([]byte{0xef, 0xbb, 0xbf}, data...)
 	}

@@ -1,6 +1,9 @@
 package editor
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/gdamore/tcell/v2"
@@ -8,6 +11,30 @@ import (
 
 	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/lint"
 )
+
+func TestTerminalLintPreservesMixedLineEndings(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "mixed.txt")
+	if err := os.WriteFile(path, []byte("программа\r\nпрограму  \nпрограмма"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	a, r, key := terminalWithLinter(t, lint.NewTextLinter(nil))
+	a.OpenInitial(path)
+	key(tcell.KeyF5, 0)
+	if selected, _, _ := r.area.GetSelection(); selected != "програму" {
+		t.Fatalf("highlighted: %q", selected)
+	}
+	key(tcell.KeyF9, 0)
+	key(tcell.KeyEnter, 0)
+	if a.dialog {
+		key(tcell.KeyEscape, 0)
+	}
+	key(tcell.KeyF11, 0)
+	key(tcell.KeyF2, 0)
+	data, err := os.ReadFile(path)
+	if err != nil || !strings.HasPrefix(string(data), "программа\r\n") || !strings.HasSuffix(string(data), "\nпрограмма") {
+		t.Fatalf("save: %q, %v", data, err)
+	}
+}
 
 func terminalWithLinter(t *testing.T, linter lint.Linter) (*AppContext, *Renderer, func(tcell.Key, rune)) {
 	t.Helper()

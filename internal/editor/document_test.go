@@ -58,7 +58,8 @@ func TestEditedEncodingAndSaveAs(t *testing.T) {
 	if err := d.Open(path); err != nil {
 		t.Fatal(err)
 	}
-	d.SetText(d.Text() + "\nТри")
+	// SetText accepts the source as-is, including its line endings.
+	d.SetText(d.Text() + "\r\nТри")
 	if err := d.Save(other); err != nil {
 		t.Fatal(err)
 	}
@@ -72,6 +73,29 @@ func TestEditedEncodingAndSaveAs(t *testing.T) {
 	data, _ = os.ReadFile(path)
 	if string(data) != "\ufeffОдин\r\nДва" {
 		t.Fatal("source changed on Save As")
+	}
+}
+
+func TestApplyFixPreservesPastedLineEndings(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "mixed.txt")
+	if err := os.WriteFile(path, []byte("one\r\ntwo"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	d := NewDocument(NewFileSystemAPI())
+	if err := d.Open(path); err != nil {
+		t.Fatal(err)
+	}
+	d.SetText("one\r\ntwo\nthree")
+	d.SetDiagnostics([]Diagnostic{{Start: len("one\r\n"), End: len("one\r\ntwo")}})
+	if err := d.ApplyFix(0, "TWO"); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil || string(data) != "one\r\nTWO\nthree" {
+		t.Fatalf("save: %q, %v", data, err)
 	}
 }
 
