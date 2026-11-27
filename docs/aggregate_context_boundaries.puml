@@ -54,28 +54,27 @@ rectangle "Форматирование текста" as Formatting <<Огран
 
 rectangle "Поддержка языка Typst" as Language <<Ограниченный контекст>> {
   class TypstLSP <<Адаптер>>
-  class "Вариант дополнения" as Completion <<Объект-значение>>
-  TypstLSP ..> Completion
 }
 
 rectangle "Предварительный просмотр Typst" as Preview <<Ограниченный контекст>> {
+  interface "preview.Compiler" as Compiler
   class TypstCLIAdapter <<Адаптер>>
-  class "Результат компиляции" as Compilation <<Объект-значение>>
-  TypstCLIAdapter ..> Compilation
+  class "preview.Result" as PreviewResult <<Объект-значение>>
+  TypstCLIAdapter ..|> Compiler
+  Compiler ..> PreviewResult
 }
 
 class "Typst Language Server" as LanguageServer <<Внешняя система>>
 TypstLSP --> LanguageServer
-class "Typst CLI" as Compiler <<Внешняя система>>
-TypstCLIAdapter --> Compiler
+class "Typst CLI" as TypstCLI <<Внешняя система>>
+TypstCLIAdapter --> TypstCLI
 AppContext --> Linter : Антикоррупционный слой
 AppContext --> Formatter : Односторонняя зависимость
 AppContext --> TypstLSP : Односторонняя зависимость
-AppContext --> TypstCLIAdapter : Односторонняя зависимость
+AppContext --> Compiler : Односторонняя зависимость
 
 SyntaxHighlighter -[hidden]-> TextLinter
-LintResult -[hidden]-> TextFormatter
-Linter -[hidden]-> Formatter
+LintResult -[hidden]-> TypstCLIAdapter
+PreviewResult -[hidden]-> TextFormatter
 Formatter -[hidden]-> TypstLSP
-TypstLSP -[hidden]-> TypstCLIAdapter
 @enduml

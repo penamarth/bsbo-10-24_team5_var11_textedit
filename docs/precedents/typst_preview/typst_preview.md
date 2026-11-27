@@ -52,4 +52,4 @@ type Result struct {
 * **Переводчик (`TypstCLIAdapter`)** передаёт текст в консольную программу `typst`, получает скомпилированный результат и преобразует его в формат, понятный терминалу.
 * **Экран (`Renderer`)** открывает и закрывает правую панель и отображает в ней готовый документ или текст ошибки.
 
-[Диаграмма последовательности](typst_preview_sequence.puml)
+[Диаграмма последовательности](../../sequence_diagrams/typst_preview_sequence.svg) · [Исходник PlantUML](../../sequence_diagrams/typst_preview_sequence.puml)

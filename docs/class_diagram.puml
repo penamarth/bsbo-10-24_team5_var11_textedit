@@ -4,12 +4,15 @@ hide empty members
 skinparam classAttributeIconSize 0
 
 class AppContext {
+  -previewOpen : bool
   +New()
   +Open()
   +Save()
   +SaveAs()
   +Lint()
   +FixError()
+  +TogglePreview()
+  +ClosePreview()
 }
 class Document {
   -path : string
@@ -32,6 +35,10 @@ class Diagnostic {
 class Renderer {
   +Render(text, path, modified, replace)
   +ShowDiagnostics(views)
+  +OpenPreview()
+  +ClosePreview()
+  +ShowPreview(content)
+  +ShowPreviewError(message)
 }
 class FileSystemAPI {
   +Exists(path)
@@ -72,14 +79,24 @@ class SyntaxHighlighter {
 }
 Renderer --> SyntaxHighlighter
 
-package "Средства Typst" {
+package "Поддержка языка Typst" {
   class TypstLSP <<Адаптер>>
-  class TypstCLIAdapter <<Адаптер>>
-  class "Вариант дополнения" as Completion
-  class "Результат компиляции" as Compilation
-  TypstLSP ..> Completion
-  TypstCLIAdapter ..> Compilation
 }
+package "Предварительный просмотр Typst" {
+  interface "preview.Compiler" as Compiler {
+    +Compile(ctx context.Context, text string) : (preview.Result, error)
+  }
+  class TypstCLIAdapter <<Адаптер>>
+  class "preview.Result" as PreviewResult {
+    Content : string
+    ErrorMessage : string
+    Success : bool
+  }
+  TypstCLIAdapter ..|> Compiler
+  Compiler ..> PreviewResult
+}
+class "Typst CLI" as TypstCLI <<Внешняя система>>
+TypstCLIAdapter --> TypstCLI
 AppContext --> TypstLSP
-AppContext --> TypstCLIAdapter
+AppContext --> Compiler
 @enduml
