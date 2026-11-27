@@ -218,3 +218,215 @@ func TestTerminalCRLFNewlineIsUndoable(t *testing.T) {
 		t.Fatalf("save: %q, %v", disk, err)
 	}
 }
+
+func TestTerminalFormatPlainTextInNewDocument(t *testing.T) {
+	a, r, key := terminal(t)
+	before := "Привет  ,мир !"
+	typeText(key, before)
+	key(tcell.KeyF11, 0)
+	if got := r.area.GetText(); got != "Привет, мир!" {
+		t.Fatalf("formatted text: got %q", got)
+	}
+	key(tcell.KeyF11, 0)
+	if got := r.area.GetText(); got != "Привет, мир!" {
+		t.Fatalf("second format: got %q", got)
+	}
+	key(tcell.KeyCtrlZ, 0)
+	if got := a.document.Text(); got != before || !a.document.Modified() {
+		t.Fatalf("undo: got %q, modified=%v", got, a.document.Modified())
+	}
+}
+
+func TestTerminalFormatPlainProseInFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "prose.txt")
+	before := "  Это  обычная фраза.\r\n\nследующая строка\t "
+	if err := os.WriteFile(path, []byte(before), 0600); err != nil {
+		t.Fatal(err)
+	}
+	a, r, key := terminal(t)
+	a.OpenInitial(path)
+	key(tcell.KeyF11, 0)
+	want := "  Это обычная фраза.\r\n\nследующая строка"
+	if got := r.area.GetText(); got != want {
+		t.Fatalf("formatted text: got %q, want %q", got, want)
+	}
+	key(tcell.KeyF11, 0)
+	if got := r.area.GetText(); got != want {
+		t.Fatalf("second format: got %q", got)
+	}
+	key(tcell.KeyCtrlZ, 0)
+	if got := a.document.Text(); got != before || a.document.Modified() {
+		t.Fatalf("undo: got %q, modified=%v", got, a.document.Modified())
+	}
+	if disk, err := os.ReadFile(path); err != nil || string(disk) != before {
+		t.Fatalf("format changed the file: %q, %v", disk, err)
+	}
+}
+
+func TestTerminalFormatPreservesNumbersAndURLs(t *testing.T) {
+	a, r, key := terminal(t)
+	before := "  Цена 3,14 ,ссылка https://typst.app/a,b?x=1.2&y=3,4 !  "
+	typeText(key, before)
+	key(tcell.KeyF11, 0)
+	want := "  Цена 3,14, ссылка https://typst.app/a,b?x=1.2&y=3,4!"
+	if got := r.area.GetText(); got != want {
+		t.Fatalf("formatted text: got %q, want %q", got, want)
+	}
+	key(tcell.KeyF11, 0)
+	if got := r.area.GetText(); got != want {
+		t.Fatalf("second format: got %q", got)
+	}
+	key(tcell.KeyCtrlZ, 0)
+	if got := a.document.Text(); got != before {
+		t.Fatalf("undo: got %q", got)
+	}
+}
+
+func TestTerminalFormatPreservesAlignedAndAmbiguousRows(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "columns.txt")
+	before := "Имя Фамилия  Город  \nИван Петров  Москва \r\nA\t, B\tC \rИмя  Возраст  \nОбычная  фраза здесь.  "
+	if err := os.WriteFile(path, []byte(before), 0600); err != nil {
+		t.Fatal(err)
+	}
+	a, r, key := terminal(t)
+	a.OpenInitial(path)
+	key(tcell.KeyF11, 0)
+	want := "Имя Фамилия  Город\nИван Петров  Москва\r\nA\t, B\tC\rИмя  Возраст\nОбычная фраза здесь."
+	if got := r.area.GetText(); got != want {
+		t.Fatalf("formatted text: got %q, want %q", got, want)
+	}
+	key(tcell.KeyF11, 0)
+	if got := r.area.GetText(); got != want {
+		t.Fatalf("second format: got %q", got)
+	}
+	key(tcell.KeyCtrlZ, 0)
+	if got := a.document.Text(); got != before || a.document.Modified() {
+		t.Fatalf("undo: got %q, modified=%v", got, a.document.Modified())
+	}
+}
+
+func TestTerminalFormatCommonPunctuation(t *testing.T) {
+	a, r, key := terminal(t)
+	before := "Привет ,мир.Как дела?Хорошо ;спасибо :пока !"
+	typeText(key, before)
+	key(tcell.KeyF11, 0)
+	want := "Привет, мир. Как дела? Хорошо; спасибо: пока!"
+	if got := r.area.GetText(); got != want {
+		t.Fatalf("formatted text: got %q, want %q", got, want)
+	}
+	key(tcell.KeyF11, 0)
+	if got := r.area.GetText(); got != want {
+		t.Fatalf("second format: got %q", got)
+	}
+	key(tcell.KeyCtrlZ, 0)
+	if got := a.document.Text(); got != before {
+		t.Fatalf("undo: got %q", got)
+	}
+}
+
+func TestTerminalFormatPunctuationWithQuotesAndBrackets(t *testing.T) {
+	a, r, key := terminal(t)
+	before := "Она сказала:«Привет ,мир!» (Да ! )"
+	typeText(key, before)
+	key(tcell.KeyF11, 0)
+	want := "Она сказала: «Привет, мир!» (Да!)"
+	if got := r.area.GetText(); got != want {
+		t.Fatalf("formatted text: got %q, want %q", got, want)
+	}
+	key(tcell.KeyF11, 0)
+	if got := r.area.GetText(); got != want {
+		t.Fatalf("second format: got %q", got)
+	}
+	key(tcell.KeyCtrlZ, 0)
+	if got := a.document.Text(); got != before {
+		t.Fatalf("undo: got %q", got)
+	}
+}
+
+func TestTerminalFormatKeepsAmbiguousPunctuationColumnsAndNumbers(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "mixed.txt")
+	before := "Имя:  Город  \n\nсумма 3 ,14 и 2.75 ,готово!  "
+	if err := os.WriteFile(path, []byte(before), 0600); err != nil {
+		t.Fatal(err)
+	}
+	a, r, key := terminal(t)
+	a.OpenInitial(path)
+	key(tcell.KeyF11, 0)
+	want := "Имя:  Город\n\nсумма 3 ,14 и 2.75, готово!"
+	if got := r.area.GetText(); got != want {
+		t.Fatalf("formatted text: got %q, want %q", got, want)
+	}
+	key(tcell.KeyF11, 0)
+	if got := r.area.GetText(); got != want {
+		t.Fatalf("second format: got %q", got)
+	}
+	key(tcell.KeyCtrlZ, 0)
+	if got := a.document.Text(); got != before || a.document.Modified() {
+		t.Fatalf("undo: got %q, modified=%v", got, a.document.Modified())
+	}
+}
+
+func TestTerminalFormatPreservesOtherLinkForms(t *testing.T) {
+	a, r, key := terminal(t)
+	before := "Адрес mailto:team@example.com ,сайт example.com/path?a=1,2 !"
+	typeText(key, before)
+	key(tcell.KeyF11, 0)
+	want := "Адрес mailto:team@example.com, сайт example.com/path?a=1,2!"
+	if got := r.area.GetText(); got != want {
+		t.Fatalf("formatted text: got %q, want %q", got, want)
+	}
+	key(tcell.KeyF11, 0)
+	if got := r.area.GetText(); got != want {
+		t.Fatalf("second format: got %q", got)
+	}
+	key(tcell.KeyCtrlZ, 0)
+	if got := a.document.Text(); got != before {
+		t.Fatalf("undo: got %q", got)
+	}
+}
+
+func TestTerminalFormatPreservesSingleColumnHeader(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "header.txt")
+	before := "Имя Фамилия  Город  \n\nЭто  обычная фраза.  "
+	if err := os.WriteFile(path, []byte(before), 0600); err != nil {
+		t.Fatal(err)
+	}
+	a, r, key := terminal(t)
+	a.OpenInitial(path)
+	key(tcell.KeyF11, 0)
+	want := "Имя Фамилия  Город\n\nЭто обычная фраза."
+	if got := r.area.GetText(); got != want {
+		t.Fatalf("formatted text: got %q, want %q", got, want)
+	}
+	key(tcell.KeyF11, 0)
+	if got := r.area.GetText(); got != want {
+		t.Fatalf("second format: got %q", got)
+	}
+	key(tcell.KeyCtrlZ, 0)
+	if got := a.document.Text(); got != before || a.document.Modified() {
+		t.Fatalf("undo: got %q, modified=%v", got, a.document.Modified())
+	}
+}
+
+func TestTerminalFormatKeepsUnpunctuatedAmbiguousRow(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "single-row.txt")
+	before := "имя фамилия  город  \n\nЭто  обычная фраза.  "
+	if err := os.WriteFile(path, []byte(before), 0600); err != nil {
+		t.Fatal(err)
+	}
+	a, r, key := terminal(t)
+	a.OpenInitial(path)
+	key(tcell.KeyF11, 0)
+	want := "имя фамилия  город\n\nЭто обычная фраза."
+	if got := r.area.GetText(); got != want {
+		t.Fatalf("formatted text: got %q, want %q", got, want)
+	}
+	key(tcell.KeyF11, 0)
+	if got := r.area.GetText(); got != want {
+		t.Fatalf("second format: got %q", got)
+	}
+	key(tcell.KeyCtrlZ, 0)
+	if got := a.document.Text(); got != before || a.document.Modified() {
+		t.Fatalf("undo: got %q, modified=%v", got, a.document.Modified())
+	}
+}
