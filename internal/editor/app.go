@@ -3,6 +3,7 @@ package editor
 import (
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/lint"
 )
@@ -93,6 +94,22 @@ func (a *AppContext) Open() {
 func (a *AppContext) Save()   { a.save(false, func() {}) }
 func (a *AppContext) SaveAs() { a.save(true, func() {}) }
 func (a *AppContext) Quit()   { a.guard(a.renderer.Stop) }
+
+func (a *AppContext) Format() {
+	path := a.document.Path()
+	if path != "" && !strings.EqualFold(filepath.Ext(path), ".txt") {
+		a.message("Для этого формата нет форматтера")
+		return
+	}
+	formatted, err := a.document.Format(TextFormatter{})
+	if err != nil {
+		a.message(err.Error())
+		return
+	}
+	if formatted != a.document.Text() {
+		a.renderer.replaceWithUndo(formatted)
+	}
+}
 
 func (a *AppContext) guard(continuation func()) {
 	if !a.document.Modified() {

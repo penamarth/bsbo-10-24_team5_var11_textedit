@@ -40,7 +40,7 @@ func NewRenderer() *Renderer {
 	}
 	r.area.SetBorder(true)
 	r.area.SetPlaceholder("Введите текст…")
-	help := tview.NewTextView().SetText("F1 Справка · F2 Сохранить · F3 Открыть · F4 Новый · F5 Проверка · F6 Сохранить как · F7/F8 Ошибки · F9 Исправить · F10 Выход")
+	help := tview.NewTextView().SetText("F1 Справка · F2 Сохранить · F3 Открыть · F4 Новый · F5 Проверка · F6 Сохранить как · F7/F8 Ошибки · F9 Исправить · F10 Выход · F11 Форматировать")
 	r.editorCol = tview.NewFlex().SetDirection(tview.FlexRow).
 		AddItem(r.area, 0, 1, true).AddItem(r.status, 1, 0, false).AddItem(help, 2, 0, false)
 	r.root = tview.NewFlex().AddItem(r.editorCol, 0, 1, true)
@@ -73,6 +73,17 @@ func (r *Renderer) Render(text, path string, modified, replace bool) {
 	r.path = path
 	r.modified = modified
 	r.refreshStatus()
+}
+
+// replaceWithUndo applies the whole buffer as an edit between undo groups.
+func (r *Renderer) replaceWithUndo(text string) {
+	endGroup := func() {
+		event := tcell.NewEventKey(tcell.KeyF11, 0, tcell.ModNone)
+		r.area.InputHandler()(event, func(p tview.Primitive) { r.app.SetFocus(p) })
+	}
+	endGroup()
+	r.area.Replace(0, len(r.area.GetText()), text)
+	endGroup()
 }
 
 func (r *Renderer) refreshStatus() {

@@ -1,0 +1,133 @@
+package editor
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/gdamore/tcell/v2"
+)
+
+func TestTerminalFormatWholeDocumentAndUndo(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "document.txt")
+	original := "first \t\r\n   second  \r\nlast"
+	if err := os.WriteFile(path, []byte(original), 0600); err != nil {
+		t.Fatal(err)
+	}
+	a, r, key := terminal(t)
+	a.OpenInitial(path)
+	r.area.Select(len(a.document.Text()), len(a.document.Text()))
+	typeText(key, " edit  ")
+	key(tcell.KeyTab, 0)
+	before := "first \t\n   second  \nlast edit  \t"
+	if a.document.Text() != before {
+		t.Fatalf("input: got %q, want %q", a.document.Text(), before)
+	}
+	r.area.Select(0, len("first"))
+	key(tcell.KeyF11, 0)
+	want := "first\n   second\nlast edit"
+	if r.area.GetText() != want || a.document.Text() != want || !a.document.Modified() ||
+		!strings.Contains(r.status.GetText(false), "несохранённые") {
+		t.Fatalf("format: area=%q document=%q modified=%v", r.area.GetText(), a.document.Text(), a.document.Modified())
+	}
+	if disk, err := os.ReadFile(path); err != nil || string(disk) != original {
+		t.Fatalf("format changed the file: %q, %v", disk, err)
+	}
+	key(tcell.KeyF11, 0)
+	key(tcell.KeyCtrlZ, 0)
+	if r.area.GetText() != before || a.document.Text() != before || !a.document.Modified() {
+		t.Fatalf("undo: area=%q document=%q modified=%v", r.area.GetText(), a.document.Text(), a.document.Modified())
+	}
+	key(tcell.KeyCtrlY, 0)
+	if a.document.Text() != want {
+		t.Fatalf("redo: got %q, want %q", a.document.Text(), want)
+	}
+	key(tcell.KeyF2, 0)
+	if disk, err := os.ReadFile(path); err != nil || string(disk) != "first\r\n   second\r\nlast edit" {
+		t.Fatalf("save: %q, %v", disk, err)
+	}
+	if a.document.Modified() {
+		t.Fatal("saved document is still marked modified")
+	}
+	if !strings.Contains(r.status.GetText(false), "Сохранён") {
+		t.Fatal("saved status was not displayed")
+	}
+}
+
+func TestTerminalFormatNewDocumentRestoresModifiedState(t *testing.T) {
+	a, r, key := terminal(t)
+	typeText(key, "  ")
+	key(tcell.KeyF11, 0)
+	if r.area.GetText() != "" || a.document.Modified() {
+		t.Fatal("format should return the new document to its saved state")
+	}
+	key(tcell.KeyCtrlZ, 0)
+	if r.area.GetText() != "  " || !a.document.Modified() {
+		t.Fatal("undo should restore the unsaved text and modified state")
+	}
+}
+
+func TestTerminalFormatNoChangePreservesRedo(t *testing.T) {
+	a, _, key := terminal(t)
+	key(tcell.KeyRune, 'x')
+	key(tcell.KeyCtrlZ, 0)
+	key(tcell.KeyF11, 0)
+	key(tcell.KeyCtrlY, 0)
+	if a.document.Text() != "x" {
+		t.Fatal("formatting an unchanged document destroyed redo history")
+	}
+}
+
+func TestTerminalFormatIsSeparateFromFollowingTyping(t *testing.T) {
+	a, _, key := terminal(t)
+	typeText(key, "x  ")
+	key(tcell.KeyF11, 0)
+	key(tcell.KeyRune, '!')
+	key(tcell.KeyCtrlZ, 0)
+	if a.document.Text() != "x" {
+		t.Fatalf("undo typing: %q", a.document.Text())
+	}
+	key(tcell.KeyCtrlZ, 0)
+	if a.document.Text() != "x  " {
+		t.Fatalf("undo formatting: %q", a.document.Text())
+	}
+}
+
+func TestTerminalFormatUnsupportedDocument(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "document.typ")
+	if err := os.WriteFile(path, []byte("source  "), 0600); err != nil {
+		t.Fatal(err)
+	}
+	a, r, key := terminal(t)
+	a.OpenInitial(path)
+	r.area.Select(len(a.document.Text()), len(a.document.Text()))
+	key(tcell.KeyRune, '!')
+	key(tcell.KeyF11, 0)
+	if !a.dialog || a.document.Text() != "source  !" || !a.document.Modified() {
+		t.Fatal("unsupported format did not leave the buffer intact and show a message")
+	}
+	key(tcell.KeyEscape, 0)
+	key(tcell.KeyCtrlZ, 0)
+	if a.document.Text() != "source  " || a.document.Modified() {
+		t.Fatal("unsupported format changed the undo history")
+	}
+}
+
+func TestTerminalFormatBlockedByDialog(t *testing.T) {
+	a, r, key := terminal(t)
+	typeText(key, "text  ")
+	key(tcell.KeyF3, 0)
+	_, dialog := r.pages.GetFrontPage()
+	focus := r.app.GetFocus()
+	key(tcell.KeyF11, 0)
+	_, current := r.pages.GetFrontPage()
+	if !a.dialog || current != dialog || r.app.GetFocus() != focus || a.document.Text() != "text  " {
+		t.Fatal("format command interfered with the active dialog")
+	}
+	key(tcell.KeyEscape, 0)
+	key(tcell.KeyF11, 0)
+	if a.document.Text() != "text" {
+		t.Fatal("format command did not work after closing the dialog")
+	}
+}
