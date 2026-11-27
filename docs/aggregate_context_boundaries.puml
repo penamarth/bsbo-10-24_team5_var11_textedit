@@ -1,0 +1,90 @@
+@startuml
+left to right direction
+hide empty members
+skinparam classAttributeIconSize 0
+
+rectangle "Редактирование документа" as Editing <<Ограниченный контекст>> {
+  class AppContext <<Сервис приложения>>
+  class Renderer
+  class FileSystemAPI
+  class SyntaxHighlighter {
+    +highlight(text, format)
+  }
+  interface Printer {
+    +print(document)
+  }
+  rectangle "Документ" <<Агрегат>> {
+    class Document <<Корень агрегата>> {
+      -path
+      -text
+      -savedText
+      +SetText(text)
+      +ApplyFix(index, replacement)
+      +Save(path)
+      +Modified()
+    }
+    class Diagnostic <<Объект-значение>> {
+      start, end
+      word, suggestions, skipped
+    }
+    Document *-- Diagnostic
+  }
+  AppContext --> Document
+  AppContext --> Renderer
+  Document --> FileSystemAPI
+  Renderer --> SyntaxHighlighter
+  AppContext --> Printer
+}
+
+rectangle "Проверка правописания" as Spelling <<Ограниченный контекст>> {
+  interface Linter {
+    +Check(text, options)
+  }
+  interface Suggester {
+    +Suggest(word, limit)
+  }
+  class TextLinter
+  class HunspellLinter
+  class "lint.Result" as LintResult <<Объект-значение>>
+  TextLinter ..|> Linter
+  HunspellLinter ..|> Linter
+  TextLinter ..|> Suggester
+  HunspellLinter ..|> Suggester
+  Linter ..> LintResult
+}
+
+rectangle "Форматирование текста" as Formatting <<Ограниченный контекст>> {
+  interface Formatter {
+    +format(text)
+  }
+  class TextFormatter
+  TextFormatter ..|> Formatter
+}
+
+rectangle "Поддержка языка Typst" as Language <<Ограниченный контекст>> {
+  class TypstLSP <<Адаптер>>
+  class "Вариант дополнения" as Completion <<Объект-значение>>
+  TypstLSP ..> Completion
+}
+
+rectangle "Предварительный просмотр Typst" as Preview <<Ограниченный контекст>> {
+  class TypstCLIAdapter <<Адаптер>>
+  class "Результат компиляции" as Compilation <<Объект-значение>>
+  TypstCLIAdapter ..> Compilation
+}
+
+class "Typst Language Server" as LanguageServer <<Внешняя система>>
+TypstLSP --> LanguageServer
+class "Typst CLI" as Compiler <<Внешняя система>>
+TypstCLIAdapter --> Compiler
+AppContext --> Linter : Антикоррупционный слой
+AppContext --> Formatter : Односторонняя зависимость
+AppContext --> TypstLSP : Односторонняя зависимость
+AppContext --> TypstCLIAdapter : Односторонняя зависимость
+
+SyntaxHighlighter -[hidden]-> TextLinter
+LintResult -[hidden]-> TextFormatter
+Linter -[hidden]-> Formatter
+Formatter -[hidden]-> TypstLSP
+TypstLSP -[hidden]-> TypstCLIAdapter
+@enduml
