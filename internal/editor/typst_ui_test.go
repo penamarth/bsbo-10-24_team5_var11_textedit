@@ -77,18 +77,23 @@ func TestTerminalTypstSyntaxErrorPreservesSourceAndHistory(t *testing.T) {
 
 func assertDialogContains(t *testing.T, r *Renderer, want string) {
 	t.Helper()
+	assertDialogContainsAtSize(t, r, want, 100, 30)
+}
+
+func assertDialogContainsAtSize(t *testing.T, r *Renderer, want string, width, height int) {
+	t.Helper()
 	screen := tcell.NewSimulationScreen("UTF-8")
 	if err := screen.Init(); err != nil {
 		t.Fatal(err)
 	}
 	defer screen.Fini()
-	screen.SetSize(100, 30)
-	r.pages.SetRect(0, 0, 100, 30)
+	screen.SetSize(width, height)
+	r.pages.SetRect(0, 0, width, height)
 	r.pages.Draw(screen)
 	var lines []string
-	for y := 0; y < 30; y++ {
+	for y := 0; y < height; y++ {
 		var line strings.Builder
-		for x := 0; x < 100; x++ {
+		for x := 0; x < width; x++ {
 			main, _, _, _ := screen.GetContent(x, y)
 			line.WriteRune(main)
 		}
@@ -135,6 +140,9 @@ func testTypstFailure(t *testing.T, reason string) {
 	}
 	assertDialogContains(t, r, reason)
 	assertDialogContains(t, r, "ОК")
+	assertDialogContainsAtSize(t, r, strings.Fields(reason)[0], 40, 15)
+	assertDialogContainsAtSize(t, r, "ОК", 40, 15)
+	assertDialogContains(t, r, reason) // Expanding the screen restores the message.
 	if disk, err := os.ReadFile(path); err != nil || string(disk) != original {
 		t.Fatalf("failure changed disk: %q, %v", disk, err)
 	}

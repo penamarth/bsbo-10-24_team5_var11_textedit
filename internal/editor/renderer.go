@@ -3,6 +3,7 @@ package editor
 import (
 	"fmt"
 	"path/filepath"
+	"strings"
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
@@ -209,8 +210,47 @@ func (r *Renderer) dismiss() {
 	r.app.SetFocus(r.area)
 }
 
+// boundedModal keeps the start of a message and its buttons visible on resize.
+type boundedModal struct {
+	*tview.Modal
+	message      string
+	buttonsWidth int
+}
+
+func (m *boundedModal) Draw(screen tcell.Screen) {
+	width, height := screen.Size()
+	width /= 3 // tview.Modal uses one third of the screen, or the buttons' width.
+	if width < m.buttonsWidth {
+		width = m.buttonsWidth
+	}
+	lines := tview.WordWrap(m.message, width)
+	maxLines := height - 6 // tview.Modal reserves six rows for borders and buttons.
+	if maxLines < 1 {
+		maxLines = 1
+	}
+	if len(lines) > maxLines {
+		if maxLines == 1 {
+			line := []rune(lines[0])
+			for len(line) > 0 && tview.TaggedStringWidth(string(line)+"…") > width {
+				line = line[:len(line)-1]
+			}
+			lines = []string{string(line) + "…"}
+		} else {
+			lines = append(lines[:maxLines-1], "…")
+		}
+		m.Modal.SetText(strings.Join(lines, "\n"))
+	} else {
+		m.Modal.SetText(m.message)
+	}
+	m.Modal.Draw(screen)
+}
+
 func (r *Renderer) Choose(message string, buttons []string, done func(int)) {
-	modal := tview.NewModal().SetText(tview.Escape(message)).AddButtons(buttons)
+	modal := &boundedModal{Modal: tview.NewModal(), message: tview.Escape(message), buttonsWidth: -2}
+	for _, button := range buttons {
+		modal.buttonsWidth += tview.TaggedStringWidth(button) + 6
+	}
+	modal.SetText(modal.message).AddButtons(buttons)
 	modal.SetDoneFunc(func(index int, _ string) { done(index) })
 
 	r.pages.AddPage("dialog", modal, true, true)
