@@ -211,6 +211,7 @@ func (r *Renderer) dismiss() {
 }
 
 // boundedModal keeps the start of a message and its buttons visible on resize.
+// Its layout calculations mirror tview v0.42.0's Modal.Draw.
 type boundedModal struct {
 	*tview.Modal
 	message      string
