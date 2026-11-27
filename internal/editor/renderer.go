@@ -7,6 +7,8 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
+
+	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/lsp"
 )
 
 type ErrorView struct {
@@ -46,7 +48,7 @@ func NewRenderer() *Renderer {
 	r.area.SetPlaceholder("Введите текст…")
 	r.preview.SetBorder(true).SetTitle(" Предпросмотр Typst ")
 
-	help := tview.NewTextView().SetText("F1 Справка · F2 Сохранить · F3 Открыть · F4 Новый · F5 Проверка · F6 Сохранить как · F7/F8 Ошибки · F9 Исправить · F10 Выход · Ctrl-G Форматировать · F12 Превью")
+	help := tview.NewTextView().SetText("F1 Справка · F2 Сохранить · F3 Открыть · F4 Новый · F5 Проверка · F6 Сохранить как · F7/F8 Ошибки · F9 Исправить · F10 Выход · Ctrl-G Форматировать · Ctrl-N Дополнить · Ctrl-R Подсказка · F12 Превью")
 	r.editorCol = tview.NewFlex().SetDirection(tview.FlexRow).
 		AddItem(r.area, 0, 1, true).AddItem(r.status, 1, 0, false).AddItem(help, 2, 0, false)
 	r.root = tview.NewFlex().AddItem(r.editorCol, 0, 1, true)
@@ -312,3 +314,18 @@ func (r *Renderer) QueueUpdateDraw(fn func()) {
 
 func (r *Renderer) Run() error { return r.app.Run() }
 func (r *Renderer) Stop()      { r.app.Stop() }
+
+func (r *Renderer) ChooseCompletion(items []lsp.Completion, done func(int)) {
+	list := tview.NewList().ShowSecondaryText(false)
+	list.SetBorder(true).SetTitle(" Дополнения Typst · Enter / Esc ")
+	for i, item := range items {
+		list.AddItem(tview.Escape(item.Label), "", 0, func() { done(i) })
+	}
+	r.show(list, 58, min(len(items)+2, 16))
+}
+
+func (r *Renderer) ShowHover(text string) {
+	view := tview.NewTextView().SetScrollable(true).SetWordWrap(true).SetText(text)
+	view.SetBorder(true).SetTitle(" Подсказка Typst · Esc ")
+	r.show(view, 68, 16)
+}

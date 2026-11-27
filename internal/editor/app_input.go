@@ -3,6 +3,8 @@ package editor
 import (
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
+
+	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/lsp"
 )
 
 func (a *AppContext) bindInput() {
@@ -17,6 +19,10 @@ func (a *AppContext) textChanged() {
 }
 
 func (a *AppContext) handleInput(event *tcell.EventKey) *tcell.EventKey {
+	if !a.dialog {
+		a.inputGeneration++
+		a.renderer.refreshStatus()
+	}
 	if event.Key() == tcell.KeyCtrlC {
 		if a.dialog {
 			a.dismiss()
@@ -45,7 +51,7 @@ func (a *AppContext) handleInput(event *tcell.EventKey) *tcell.EventKey {
 	}
 	switch event.Key() {
 	case tcell.KeyF1:
-		a.message("F2 — сохранить; F3 — открыть; F4 — новый\nF5 — проверить правописание; F7/F8 — ошибки; F9 — исправить\nF6 — сохранить как; F10 — выйти; Ctrl-G — форматировать; F12 — предпросмотр Typst\nCtrl-Z — отменить; Ctrl-Y — повторить\nShift + стрелки — выделение\nCtrl-C / Ctrl-X / Ctrl-V — внутренний буфер\nTab — список ошибок; Escape — отменить диалог")
+		a.message("F2 — сохранить; F3 — открыть; F4 — новый\nF5 — проверить правописание; F7/F8 — ошибки; F9 — исправить\nF6 — сохранить как; F10 — выйти; Ctrl-G — форматировать; F12 — предпросмотр Typst\nCtrl-N / Ctrl-Space — дополнить Typst; Ctrl-R / F11 — подсказка Typst\nCtrl-Z — отменить; Ctrl-Y — повторить\nShift + стрелки — выделение\nCtrl-C / Ctrl-X / Ctrl-V — внутренний буфер\nTab — список ошибок; Escape — отменить диалог")
 	case tcell.KeyF2:
 		a.Save()
 	case tcell.KeyF3:
@@ -66,6 +72,10 @@ func (a *AppContext) handleInput(event *tcell.EventKey) *tcell.EventKey {
 		a.Quit()
 	case tcell.KeyCtrlG:
 		a.Format()
+	case tcell.KeyCtrlN, tcell.KeyCtrlSpace:
+		a.requestLSP(lsp.Complete)
+	case tcell.KeyCtrlR, tcell.KeyF11:
+		a.requestLSP(lsp.Hover)
 	case tcell.KeyF12:
 		a.TogglePreview()
 	default:
@@ -125,4 +135,10 @@ func (a *AppContext) showErrorList() {
 	a.renderer.ShowErrorList(a.completeChoice(a.SelectError), a.focusError)
 }
 
-func (a *AppContext) Run() error { return a.renderer.Run() }
+func (a *AppContext) Run() error {
+	err := a.renderer.Run()
+	if a.language != nil {
+		<-a.closeLSP()
+	}
+	return err
+}

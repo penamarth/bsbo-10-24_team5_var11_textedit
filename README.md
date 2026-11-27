@@ -33,3 +33,15 @@ Typstyle 0.15.3 сохраняет единый стиль LF или CRLF, но 
 go test ./internal/editor -run 'TestTerminalTypst|TestTypstFormatter' -count=1 -v
 go test ./...
 ```
+
+## Предпросмотр, подсказки и автодополнение Typst
+
+Для предпросмотра по **F12** нужна утилита `typst` в `PATH`. Предпросмотр проверен с Typst **0.15.1**. Для быстрой проверки отобразите `#(2 + 3)` и убедитесь, что в правой панели появилось `5`. [Официальные сборки Typst](https://github.com/typst/typst/releases)
+
+Для работы подсказок поместите исполняемый файл `tinymist` в `PATH`. Интеграция проверена с Tinymist **0.15.12**. [Официальные сборки Tinymist](https://github.com/Myriad-Dreamin/tinymist/releases)
+
+В файле `.typ` или новом безымянном документе наберите `#hea` и нажмите **Ctrl+N** или **Ctrl+Space**. Выберите `heading` стрелками и нажмите **Enter**. Появится `#heading()` с курсором между скобками. **Esc** закрывает список, **Ctrl+Z** отменяет вставку. Для справки поставьте курсор на имя функции и нажмите **Ctrl+R** или **F11**.
+
+Редактор запрашивает подсказки для текущего буфера, включая несохранённые правки. Интеграционные тесты с настоящим сервером запускаются командой `go test ./... -run Tinymist -count=1 -v` при наличии `tinymist` в `PATH`.
+
+[Описание прецедента](docs/precedents/typst_lsp/typst_lsp.md) · [Диаграмма последовательности](docs/sequence_diagrams/typst_lsp_sequence.svg) · [Диаграмма классов](docs/class_diagram.svg)

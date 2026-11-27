@@ -2,9 +2,24 @@ package preview
 
 import (
 	"context"
+	"os/exec"
 	"strings"
 	"testing"
 )
+
+func TestTypstCLIAdapterRendersDocument(t *testing.T) {
+	path, err := exec.LookPath("typst")
+	if err != nil {
+		t.Skip("typst not in PATH")
+	}
+	result, err := NewTypstCLIAdapter(path).Compile(context.Background(), "= Проверка\n\n#(2 + 3)")
+	if err != nil || !result.Success {
+		t.Fatalf("preview failed: %+v, %v", result, err)
+	}
+	if !strings.Contains(result.Content, "Проверка") || !strings.Contains(result.Content, "\n5\n") {
+		t.Fatalf("preview missing heading or calculation: %q", result.Content)
+	}
+}
 
 func TestHtmlToTviewPageFormatsHeadingsAndText(t *testing.T) {
 	raw := `<html><body><h1>Заголовок</h1><p>Обычный <strong>жирный</strong> текст.</p></body></html>`
