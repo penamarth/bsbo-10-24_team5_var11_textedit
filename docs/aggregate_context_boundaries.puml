@@ -10,9 +10,6 @@ rectangle "Редактирование документа" as Editing <<Огр�
   class SyntaxHighlighter {
     +highlight(text, format)
   }
-  interface Printer {
-    +print(document)
-  }
   rectangle "Документ" <<Агрегат>> {
     class Document <<Корень агрегата>> {
       -path
@@ -20,7 +17,6 @@ rectangle "Редактирование документа" as Editing <<Огр�
       -savedText
       +SetText(text)
       +ApplyFix(index, replacement)
-      +Save(path)
       +Modified()
     }
     class Diagnostic <<Объект-значение>> {
@@ -31,16 +27,13 @@ rectangle "Редактирование документа" as Editing <<Огр�
   }
   AppContext --> Document
   AppContext --> Renderer
-  Document --> FileSystemAPI
+  AppContext --> FileSystemAPI
   Renderer --> SyntaxHighlighter
-  AppContext --> Printer
 }
 
 rectangle "Проверка правописания" as Spelling <<Ограниченный контекст>> {
   interface Linter {
     +Check(text, options)
-  }
-  interface Suggester {
     +Suggest(word, limit)
   }
   class TextLinter
@@ -48,8 +41,6 @@ rectangle "Проверка правописания" as Spelling <<Ограни
   class "lint.Result" as LintResult <<Объект-значение>>
   TextLinter ..|> Linter
   HunspellLinter ..|> Linter
-  TextLinter ..|> Suggester
-  HunspellLinter ..|> Suggester
   Linter ..> LintResult
 }
 

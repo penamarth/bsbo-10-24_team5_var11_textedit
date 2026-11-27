@@ -7,7 +7,7 @@ participant FileSystemAPI
 participant Renderer
 
 == Инициализация ==
-AppContext -> Document : NewDocument(files)
+AppContext -> Document : NewDocument()
 AppContext -> AppContext : bindInput()
 AppContext -> Renderer : Render — показать пустой документ
 
@@ -20,12 +20,13 @@ else F4 — создать
     User -> AppContext : New()
 end
 ref over User, Renderer : Защита несохранённых изменений
-AppContext -> Document : NewDocument(files)
-opt Пользователь выбрал открытие файла
-    AppContext -> Document : Open(path)
-    Document -> FileSystemAPI : Read(path)
-    FileSystemAPI --> Document : данные файла
-    Document --> AppContext : документ прочитан
+alt Пользователь выбрал открытие файла
+    AppContext -> FileSystemAPI : Read(path)
+    FileSystemAPI --> AppContext : данные файла
+    AppContext -> Document : NewDocument()
+    AppContext -> Document : load(path, data)
+else Пользователь выбрал создание
+    AppContext -> Document : NewDocument()
 end
 AppContext -> AppContext : Сделать новый экземпляр документа текущим
 AppContext -> Renderer : Показать текущий документ
@@ -44,16 +45,17 @@ ref over AppContext, Renderer : Сохранение файла
 opt «Сохранить как» или первое сохранение
     AppContext -> Renderer : Запросить путь
     User -> AppContext : Подтвердить путь
+    AppContext -> FileSystemAPI : Exists(path)
     opt Выбран другой существующий файл
         AppContext -> Renderer : Запросить подтверждение замены
         User -> AppContext : Подтвердить замену
     end
 end
-AppContext -> Document : Save(path)
-Document -> FileSystemAPI : Write(path, data)
-FileSystemAPI --> Document : запись завершена
-Document -> Document : Обновить путь и сохранённую версию текста
-Document --> AppContext : документ сохранён
+AppContext -> Document : bytesForSave()
+Document --> AppContext : data
+AppContext -> FileSystemAPI : Write(path, data)
+FileSystemAPI --> AppContext : запись завершена
+AppContext -> Document : markSaved(path, data)
 AppContext -> Renderer : Показать статус «Сохранён»
 
 == Защита несохранённых изменений ==
