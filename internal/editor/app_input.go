@@ -39,7 +39,7 @@ func (a *AppContext) handleInput(event *tcell.EventKey) *tcell.EventKey {
 		a.showErrorList()
 		return nil
 	}
-	if event.Key() >= tcell.KeyF1 && event.Key() <= tcell.KeyF12 {
+	if (event.Key() >= tcell.KeyF1 && event.Key() <= tcell.KeyF10) || event.Key() == tcell.KeyF12 {
 		// End the current TextArea undo group before running a command.
 		a.renderer.area.InputHandler()(event, func(p tview.Primitive) { a.renderer.app.SetFocus(p) })
 	}

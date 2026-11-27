@@ -218,3 +218,31 @@ func TestTerminalCRLFNewlineIsUndoable(t *testing.T) {
 		t.Fatalf("save: %q, %v", disk, err)
 	}
 }
+
+func TestTerminalNoopFormattingPreservesTypingUndoGroup(t *testing.T) {
+	a, _, key := terminal(t)
+	key(tcell.KeyRune, 'a')
+	key(tcell.KeyF11, 0)
+	key(tcell.KeyRune, 'b')
+	key(tcell.KeyCtrlZ, 0)
+	if got := a.document.Text(); got != "" {
+		t.Fatalf("undo after unchanged formatting: got %q, want empty document", got)
+	}
+}
+
+func TestTerminalUnsupportedFormattingPreservesTypingUndoGroup(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "document.md")
+	if err := os.WriteFile(path, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	a, _, key := terminal(t)
+	a.OpenInitial(path)
+	key(tcell.KeyRune, 'a')
+	key(tcell.KeyF11, 0)
+	key(tcell.KeyEscape, 0)
+	key(tcell.KeyRune, 'b')
+	key(tcell.KeyCtrlZ, 0)
+	if got := a.document.Text(); got != "" {
+		t.Fatalf("undo after unsupported formatting: got %q, want empty document", got)
+	}
+}
