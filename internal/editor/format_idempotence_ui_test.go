@@ -19,7 +19,7 @@ func TestTerminalFormatIdempotentAcrossInputs(t *testing.T) {
 		}
 		before := text.String()
 		r.area.SetText(before, false)
-		key(tcell.KeyF11, 0)
+		key(tcell.KeyCtrlG, 0)
 		once := a.document.Text()
 		withoutSpaces := func(s string) string {
 			return strings.NewReplacer(" ", "", "\t", "").Replace(s)
@@ -27,7 +27,7 @@ func TestTerminalFormatIdempotentAcrossInputs(t *testing.T) {
 		if withoutSpaces(before) != withoutSpaces(once) {
 			t.Fatalf("input %q: changed non-space content to %q", before, once)
 		}
-		key(tcell.KeyF11, 0)
+		key(tcell.KeyCtrlG, 0)
 		if twice := a.document.Text(); once != twice {
 			t.Fatalf("input %q: first %q; second %q", before, once, twice)
 		}

@@ -45,7 +45,7 @@ func (a *AppContext) handleInput(event *tcell.EventKey) *tcell.EventKey {
 	}
 	switch event.Key() {
 	case tcell.KeyF1:
-		a.message("F2 — сохранить; F3 — открыть; F4 — новый\nF5 — проверить правописание; F7/F8 — ошибки; F9 — исправить\nF6 — сохранить как; F10 — выйти; F11 — форматировать; F12 — предпросмотр Typst\nCtrl-Z — отменить; Ctrl-Y — повторить\nShift + стрелки — выделение\nCtrl-C / Ctrl-X / Ctrl-V — внутренний буфер\nTab — список ошибок; Escape — отменить диалог")
+		a.message("F2 — сохранить; F3 — открыть; F4 — новый\nF5 — проверить правописание; F7/F8 — ошибки; F9 — исправить\nF6 — сохранить как; F10 — выйти; Ctrl-G — форматировать; F12 — предпросмотр Typst\nCtrl-Z — отменить; Ctrl-Y — повторить\nShift + стрелки — выделение\nCtrl-C / Ctrl-X / Ctrl-V — внутренний буфер\nTab — список ошибок; Escape — отменить диалог")
 	case tcell.KeyF2:
 		a.Save()
 	case tcell.KeyF3:
@@ -64,7 +64,7 @@ func (a *AppContext) handleInput(event *tcell.EventKey) *tcell.EventKey {
 		a.FixError()
 	case tcell.KeyF10:
 		a.Quit()
-	case tcell.KeyF11:
+	case tcell.KeyCtrlG:
 		a.Format()
 	case tcell.KeyF12:
 		a.TogglePreview()

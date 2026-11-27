@@ -31,7 +31,7 @@ func TestTerminalTypstFormatsUnsavedSourceAndUndo(t *testing.T) {
 	typeText(key, "+b")
 	before := "#let sum(a,b)=a+b"
 	r.area.Select(0, 4)
-	key(tcell.KeyF11, 0)
+	key(tcell.KeyCtrlG, 0)
 	want := "#let sum(a, b) = a + b\n"
 	if got := r.area.GetText(); got != want || a.document.Text() != want || !a.document.Modified() {
 		t.Fatalf("format: area=%q document=%q modified=%v", got, a.document.Text(), a.document.Modified())
@@ -40,7 +40,7 @@ func TestTerminalTypstFormatsUnsavedSourceAndUndo(t *testing.T) {
 		t.Fatalf("format changed disk: %q, %v", disk, err)
 	}
 	// A second, unchanged format must not add another undo step.
-	key(tcell.KeyF11, 0)
+	key(tcell.KeyCtrlG, 0)
 	key(tcell.KeyCtrlZ, 0)
 	if got := a.document.Text(); got != before || !a.document.Modified() {
 		t.Fatalf("undo: document=%q modified=%v", got, a.document.Modified())
@@ -63,7 +63,7 @@ func TestTerminalTypstSyntaxErrorPreservesSourceAndHistory(t *testing.T) {
 	a.OpenInitial(path)
 	r.area.Select(len(original), len(original))
 	key(tcell.KeyRune, '=')
-	key(tcell.KeyF11, 0)
+	key(tcell.KeyCtrlG, 0)
 	if !a.dialog || a.document.Text() != original+"=" || !a.document.Modified() {
 		t.Fatalf("syntax error: dialog=%v text=%q modified=%v", a.dialog, a.document.Text(), a.document.Modified())
 	}
@@ -134,7 +134,7 @@ func testTypstFailure(t *testing.T, reason string) {
 	a.OpenInitial(path)
 	r.area.Select(len(original), len(original))
 	key(tcell.KeyRune, '!')
-	key(tcell.KeyF11, 0)
+	key(tcell.KeyCtrlG, 0)
 	if !a.dialog || a.document.Text() != original+"!" || !a.document.Modified() {
 		t.Fatalf("failure: dialog=%v text=%q modified=%v", a.dialog, a.document.Text(), a.document.Modified())
 	}

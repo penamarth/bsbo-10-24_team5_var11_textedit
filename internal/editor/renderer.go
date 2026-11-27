@@ -46,7 +46,7 @@ func NewRenderer() *Renderer {
 	r.area.SetPlaceholder("Введите текст…")
 	r.preview.SetBorder(true).SetTitle(" Предпросмотр Typst ")
 
-	help := tview.NewTextView().SetText("F1 Справка · F2 Сохранить · F3 Открыть · F4 Новый · F5 Проверка · F6 Сохранить как · F7/F8 Ошибки · F9 Исправить · F10 Выход · F11 Форматировать · F12 Превью")
+	help := tview.NewTextView().SetText("F1 Справка · F2 Сохранить · F3 Открыть · F4 Новый · F5 Проверка · F6 Сохранить как · F7/F8 Ошибки · F9 Исправить · F10 Выход · Ctrl-G Форматировать · F12 Превью")
 	r.editorCol = tview.NewFlex().SetDirection(tview.FlexRow).
 		AddItem(r.area, 0, 1, true).AddItem(r.status, 1, 0, false).AddItem(help, 2, 0, false)
 	r.root = tview.NewFlex().AddItem(r.editorCol, 0, 1, true)
@@ -93,7 +93,7 @@ func (r *Renderer) replaceSelectionWithUndo(text string) {
 
 func (r *Renderer) replaceRangeWithUndo(start, end int, text string) {
 	endGroup := func() {
-		event := tcell.NewEventKey(tcell.KeyF11, 0, tcell.ModNone)
+		event := tcell.NewEventKey(tcell.KeyCtrlG, 0, tcell.ModNone)
 		r.area.InputHandler()(event, func(p tview.Primitive) { r.app.SetFocus(p) })
 	}
 	endGroup()

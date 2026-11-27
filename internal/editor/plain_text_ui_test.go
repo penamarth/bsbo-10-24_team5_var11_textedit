@@ -53,11 +53,11 @@ func TestTerminalFormatPlainText(t *testing.T) {
 			} else {
 				typeText(key, tc.before)
 			}
-			key(tcell.KeyF11, 0)
+			key(tcell.KeyCtrlG, 0)
 			if got := r.area.GetText(); got != tc.want || a.document.Text() != tc.want || !a.document.Modified() {
 				t.Fatalf("format: area=%q document=%q modified=%v; want %q", got, a.document.Text(), a.document.Modified(), tc.want)
 			}
-			key(tcell.KeyF11, 0)
+			key(tcell.KeyCtrlG, 0)
 			if got := r.area.GetText(); got != tc.want {
 				t.Fatalf("second format: got %q, want %q", got, tc.want)
 			}

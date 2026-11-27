@@ -28,7 +28,7 @@ func TestTerminalLintPreservesMixedLineEndings(t *testing.T) {
 	if a.dialog {
 		key(tcell.KeyEscape, 0)
 	}
-	key(tcell.KeyF11, 0)
+	key(tcell.KeyCtrlG, 0)
 	key(tcell.KeyF2, 0)
 	data, err := os.ReadFile(path)
 	if err != nil || !strings.HasPrefix(string(data), "программа\r\n") || !strings.HasSuffix(string(data), "\nпрограмма") {

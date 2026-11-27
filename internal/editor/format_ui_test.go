@@ -25,7 +25,7 @@ func TestTerminalFormatWholeDocumentAndUndo(t *testing.T) {
 		t.Fatalf("input: got %q, want %q", a.document.Text(), before)
 	}
 	r.area.Select(0, len("first"))
-	key(tcell.KeyF11, 0)
+	key(tcell.KeyCtrlG, 0)
 	want := "first\r\n   second\r\nlast edit"
 	if r.area.GetText() != want || a.document.Text() != want || !a.document.Modified() ||
 		!strings.Contains(r.status.GetText(false), "несохранённые") {
@@ -34,7 +34,7 @@ func TestTerminalFormatWholeDocumentAndUndo(t *testing.T) {
 	if disk, err := os.ReadFile(path); err != nil || string(disk) != original {
 		t.Fatalf("format changed the file: %q, %v", disk, err)
 	}
-	key(tcell.KeyF11, 0)
+	key(tcell.KeyCtrlG, 0)
 	key(tcell.KeyCtrlZ, 0)
 	if r.area.GetText() != before || a.document.Text() != before || !a.document.Modified() {
 		t.Fatalf("undo: area=%q document=%q modified=%v", r.area.GetText(), a.document.Text(), a.document.Modified())
@@ -58,7 +58,7 @@ func TestTerminalFormatWholeDocumentAndUndo(t *testing.T) {
 func TestTerminalFormatNewDocumentRestoresModifiedState(t *testing.T) {
 	a, r, key := terminal(t)
 	typeText(key, "  ")
-	key(tcell.KeyF11, 0)
+	key(tcell.KeyCtrlG, 0)
 	if r.area.GetText() != "" || a.document.Modified() {
 		t.Fatal("format should return the new document to its saved state")
 	}
@@ -72,7 +72,7 @@ func TestTerminalFormatNoChangePreservesRedo(t *testing.T) {
 	a, _, key := terminal(t)
 	key(tcell.KeyRune, 'x')
 	key(tcell.KeyCtrlZ, 0)
-	key(tcell.KeyF11, 0)
+	key(tcell.KeyCtrlG, 0)
 	key(tcell.KeyCtrlY, 0)
 	if a.document.Text() != "x" {
 		t.Fatal("formatting an unchanged document destroyed redo history")
@@ -82,7 +82,7 @@ func TestTerminalFormatNoChangePreservesRedo(t *testing.T) {
 func TestTerminalFormatIsSeparateFromFollowingTyping(t *testing.T) {
 	a, _, key := terminal(t)
 	typeText(key, "x  ")
-	key(tcell.KeyF11, 0)
+	key(tcell.KeyCtrlG, 0)
 	key(tcell.KeyRune, '!')
 	key(tcell.KeyCtrlZ, 0)
 	if a.document.Text() != "x" {
@@ -103,7 +103,7 @@ func TestTerminalFormatUnsupportedDocument(t *testing.T) {
 	a.OpenInitial(path)
 	r.area.Select(len(a.document.Text()), len(a.document.Text()))
 	key(tcell.KeyRune, '!')
-	key(tcell.KeyF11, 0)
+	key(tcell.KeyCtrlG, 0)
 	if !a.dialog || a.document.Text() != "source  !" || !a.document.Modified() {
 		t.Fatal("unsupported format did not leave the buffer intact and show a message")
 	}
@@ -120,13 +120,13 @@ func TestTerminalFormatBlockedByDialog(t *testing.T) {
 	key(tcell.KeyF3, 0)
 	_, dialog := r.pages.GetFrontPage()
 	focus := r.app.GetFocus()
-	key(tcell.KeyF11, 0)
+	key(tcell.KeyCtrlG, 0)
 	_, current := r.pages.GetFrontPage()
 	if !a.dialog || current != dialog || r.app.GetFocus() != focus || a.document.Text() != "text  " {
 		t.Fatal("format command interfered with the active dialog")
 	}
 	key(tcell.KeyEscape, 0)
-	key(tcell.KeyF11, 0)
+	key(tcell.KeyCtrlG, 0)
 	if a.document.Text() != "text" {
 		t.Fatal("format command did not work after closing the dialog")
 	}
@@ -139,7 +139,7 @@ func TestTerminalFormatPreservesMixedLineEndingsOnSave(t *testing.T) {
 	}
 	a, _, key := terminal(t)
 	a.OpenInitial(path)
-	key(tcell.KeyF11, 0)
+	key(tcell.KeyCtrlG, 0)
 	key(tcell.KeyF2, 0)
 	got, err := os.ReadFile(path)
 	if err != nil {
@@ -165,7 +165,7 @@ func TestTerminalFormatPreservesPastedLineEndingsAndUndo(t *testing.T) {
 	if got := a.document.Text(); got != before {
 		t.Fatalf("paste: got %q, want %q", got, before)
 	}
-	key(tcell.KeyF11, 0)
+	key(tcell.KeyCtrlG, 0)
 	want := "a\r\nb\nc"
 	if got := a.document.Text(); got != want {
 		t.Fatalf("format: got %q, want %q", got, want)
@@ -222,7 +222,7 @@ func TestTerminalCRLFNewlineIsUndoable(t *testing.T) {
 func TestTerminalNoopFormattingPreservesTypingUndoGroup(t *testing.T) {
 	a, _, key := terminal(t)
 	key(tcell.KeyRune, 'a')
-	key(tcell.KeyF11, 0)
+	key(tcell.KeyCtrlG, 0)
 	key(tcell.KeyRune, 'b')
 	key(tcell.KeyCtrlZ, 0)
 	if got := a.document.Text(); got != "" {
@@ -238,11 +238,25 @@ func TestTerminalUnsupportedFormattingPreservesTypingUndoGroup(t *testing.T) {
 	a, _, key := terminal(t)
 	a.OpenInitial(path)
 	key(tcell.KeyRune, 'a')
-	key(tcell.KeyF11, 0)
+	key(tcell.KeyCtrlG, 0)
 	key(tcell.KeyEscape, 0)
 	key(tcell.KeyRune, 'b')
 	key(tcell.KeyCtrlZ, 0)
 	if got := a.document.Text(); got != "" {
 		t.Fatalf("undo after unsupported formatting: got %q, want empty document", got)
+	}
+}
+
+func TestTerminalFormatWithCtrlG(t *testing.T) {
+	a, r, key := terminal(t)
+	typeText(key, "Привет  ,мир !")
+	before := a.document.Text()
+	key(tcell.KeyCtrlG, 0)
+	if got := r.area.GetText(); got != "Привет, мир!" || a.document.Text() != got {
+		t.Fatalf("Ctrl+G: area=%q document=%q", got, a.document.Text())
+	}
+	key(tcell.KeyCtrlZ, 0)
+	if got := a.document.Text(); got != before {
+		t.Fatalf("undo: got %q, want %q", got, before)
 	}
 }

@@ -8,7 +8,7 @@ participant Renderer as Renderer
 participant "area : tview.TextArea" as Area
 participant "Typstyle" as Typstyle <<внешний процесс>>
 
-User -> App : F11 — handleInput() / Format()
+User -> App : Ctrl+G — handleInput() / Format()
 App -> Doc : Path()
 Doc --> App : путь
 alt Новый документ или .txt
