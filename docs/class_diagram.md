@@ -16,5 +16,3 @@ TextLinter ..|> Linter
 TextFormatter ..|> Formatter
 @enduml
 ```
-
-![Диаграмма классов](class_diagram.png)
