@@ -1,30 +1,40 @@
 package editor
 
 import (
+	"context"
 	"os"
 	"path/filepath"
+	"sync"
+	"time"
 
 	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/lint"
+	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/preview"
 )
 
 type AppContext struct {
-	document     *Document
-	renderer     *Renderer
-	files        *FileSystemAPI
-	linter       lint.Linter
-	lintOpts     lint.Options
-	suggCache    map[string][]string
-	dialog       bool
-	currentError int
+	document      *Document
+	renderer      *Renderer
+	files         *FileSystemAPI
+	linter        lint.Linter
+	lintOpts      lint.Options
+	suggCache     map[string][]string
+	dialog        bool
+	currentError  int
+	compiler      preview.Compiler
+	previewOpen   bool
+	previewMu     sync.Mutex
+	previewTimer  *time.Timer
+	previewCancel context.CancelFunc
 }
 
-func NewAppContext(files *FileSystemAPI, renderer *Renderer, linter lint.Linter) *AppContext {
+func NewAppContext(files *FileSystemAPI, renderer *Renderer, linter lint.Linter, compiler preview.Compiler) *AppContext {
 	a := &AppContext{
 		files:        files,
 		renderer:     renderer,
 		linter:       linter,
 		lintOpts:     lint.Options{Language: "ru"},
 		currentError: -1,
+		compiler:     compiler,
 	}
 	a.document = NewDocument(files)
 	a.bindInput()
@@ -57,6 +67,7 @@ func (a *AppContext) SetText(text string) {
 	a.currentError = -1
 	a.syncDiagnostics()
 	a.refresh(false)
+	a.schedulePreview()
 }
 
 func (a *AppContext) OpenInitial(path string) { a.open(path) }
@@ -72,6 +83,7 @@ func (a *AppContext) open(path string) {
 	a.currentError = -1
 	a.syncDiagnostics()
 	a.refresh(true)
+	a.schedulePreview()
 }
 
 func (a *AppContext) New() {
@@ -81,6 +93,7 @@ func (a *AppContext) New() {
 		a.currentError = -1
 		a.syncDiagnostics()
 		a.refresh(true)
+		a.schedulePreview()
 	})
 }
 

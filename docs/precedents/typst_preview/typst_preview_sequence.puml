@@ -2,61 +2,81 @@
 actor Пользователь
 participant AppContext
 participant Document
-participant TypstCLIAdapter
-participant "TypstCLI\n<<external>>" as TypstCLI
+participant "Compiler\n(TypstCLIAdapter)" as Adapter
+participant "TypstCLI\n<<external>>" as CLI
 participant Renderer
 
-== Вариант А: Просмотр и обновление превью ==
+== Открытие панели превью (F12) ==
 
-Пользователь -> AppContext : Ввод текста / Запрос превью
+Пользователь -> AppContext : F12 — TogglePreview()
 activate AppContext
-
-AppContext -> Document : SetText(newText)
-activate Document
-note right of AppContext : При открытом превью\nсрабатывает Debounce (~700 мс)
-
-AppContext -> Document : CompileView()
-Document -> TypstCLIAdapter : Compile(documentText, options)
-activate TypstCLIAdapter
-
-TypstCLIAdapter -> TypstCLI : Запуск процесса "typst compile --format png" (stdin)
-activate TypstCLI
-TypstCLIAdapter <-- TypstCLI : Байты PNG или поток ошибок (stderr)
-deactivate TypstCLI
-
-Document <-- TypstCLIAdapter : (PreviewResult, err)
-deactivate TypstCLIAdapter
-
-Document -> Document : Сохранить результат в контексте
-AppContext <-- Document : (PreviewResult, err)
-deactivate Document
-
-AppContext -> Renderer : RenderPreview(PreviewResult, err)
+AppContext -> AppContext : previewOpen = true
+AppContext -> Renderer : OpenPreview()
 activate Renderer
+Renderer -> Renderer : Добавить правую колонку preview в root Flex\nПоказать «Компиляция...»
+deactivate Renderer
+AppContext -> AppContext : triggerPreviewCompile()
+ref over AppContext, Renderer : Асинхронная компиляция и отрисовка
+deactivate AppContext
 
-alt err == nil && Success == true (Успешная компиляция)
-    Renderer -> Renderer : Отрисовать PNG в TUI-панели
-    AppContext <-- Renderer : Визуальное представление
-    Пользователь <-- AppContext : Отображение превью в терминале
-else Success == false || err != nil (Ошибка компиляции / CLI недоступен)
-    Renderer -> Renderer : Сформировать TUI-виджет ошибок
-    AppContext <-- Renderer : Визуализация ошибок
-    Пользователь <-- AppContext : Уведомление об ошибках в терминале
+== Автообновление при редактировании (Debounce 700 мс) ==
+
+Пользователь -> Renderer : Изменить текст в TextArea
+Renderer -> AppContext : textChanged() -> SetText(text)
+activate AppContext
+AppContext -> Document : SetText(text)
+AppContext -> AppContext : schedulePreview()
+note right of AppContext : Перезапуск таймера time.AfterFunc (700 мс)\nпод защитой previewMu
+deactivate AppContext
+
+... Через 700 мс бездействия ...
+
+== Асинхронная компиляция и отрисовка ==
+
+AppContext -> AppContext : triggerPreviewCompile()
+activate AppContext
+AppContext -> Document : Text()
+Document --> AppContext : актуальный текст из памяти
+AppContext -> AppContext : Отменить прошлый context.CancelFunc\nЗапустить горутину компиляции
+
+AppContext -> Adapter : Compile(ctx, text)
+activate Adapter
+Adapter -> CLI : exec.CommandContext("typst compile --format html --features html - -")\nпередать text в stdin
+activate CLI
+CLI --> Adapter : HTML-разметка (stdout) или текст ошибки (stderr)
+deactivate CLI
+
+alt Успешная компиляция
+    Adapter -> Adapter : htmlToTviewPage() — перевод HTML\nв читаемый текст с тегами оформления tview
+    Adapter --> AppContext : Result{Success: true, Content}, nil
+else Ошибка синтаксиса Typst (ExitError)
+    Adapter --> AppContext : Result{Success: false, ErrorMessage}, nil
+else CLI недоступен / системный сбой
+    Adapter --> AppContext : Result{}, err
 end
+deactivate Adapter
 
+AppContext -> Renderer : QueueUpdateDraw(func)
+activate Renderer
+alt Success == true
+    Renderer -> Renderer : ShowPreview(Content)\nОбновить tview.TextView
+else Success == false или err != nil
+    Renderer -> Renderer : ShowPreviewError(errText)\nВывести ошибку красным цветом
+end
+Renderer --> Пользователь : Отрисовать обновлённый экран терминала
 deactivate Renderer
 deactivate AppContext
 
-== Вариант Б: Закрытие панели превью ==
+== Закрытие панели превью (повторное F12) ==
 
-Пользователь -> AppContext : Закрыть предварительный просмотр
+Пользователь -> AppContext : F12 — TogglePreview()
 activate AppContext
+AppContext -> AppContext : ClosePreview()\npreviewOpen = false; остановить таймер; отменить ctx
 AppContext -> Renderer : ClosePreview()
 activate Renderer
-AppContext <-- Renderer : Панель скрыта, место перераспределено
+Renderer -> Renderer : Удалить preview из root Flex и очистить буфер
 deactivate Renderer
-note over AppContext, Document : Фоновые горутины компиляции остановлены
-Пользователь <-- AppContext : TUI-интерфейс без панели превью
+Renderer --> Пользователь : Вернуть редактор на весь экран
 deactivate AppContext
 
 @enduml
