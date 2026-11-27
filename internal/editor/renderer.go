@@ -20,7 +20,7 @@ type ErrorView struct {
 type Renderer struct {
 	app       *tview.Application
 	pages     *tview.Pages
-	area      *tview.TextArea
+	area      *lintArea
 	status    *tview.TextView
 	editorCol *tview.Flex
 	preview   *tview.TextView
@@ -38,7 +38,7 @@ func NewRenderer() *Renderer {
 	r := &Renderer{
 		app:     tview.NewApplication(),
 		pages:   tview.NewPages(),
-		area:    tview.NewTextArea(),
+		area:    newLintArea(),
 		status:  tview.NewTextView(),
 		preview: tview.NewTextView().SetDynamicColors(true).SetScrollable(true).SetWrap(true),
 	}
@@ -112,6 +112,13 @@ func (r *Renderer) refreshStatus() {
 func (r *Renderer) ShowDiagnostics(views []ErrorView) {
 	r.views = views
 	r.errCount = len(views)
+	marks := make([][2]int, 0, len(views))
+	for _, v := range views {
+		if !v.Skipped {
+			marks = append(marks, [2]int{v.Start, v.End})
+		}
+	}
+	r.area.setMarks(marks)
 	r.refreshStatus()
 }
 

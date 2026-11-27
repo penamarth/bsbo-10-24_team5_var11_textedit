@@ -175,3 +175,46 @@ func TestTerminalLintListEnterOpensDialog(t *testing.T) {
 		t.Fatal("escape did not close dropdown")
 	}
 }
+
+func TestTerminalLintMarksAllErrors(t *testing.T) {
+	a, r, key := terminalWithLinter(t, lint.NewTextLinter(nil))
+	typeText(key, "програму программа тескт")
+	key(tcell.KeyF5, 0)
+
+	screen := tcell.NewSimulationScreen("UTF-8")
+	if err := screen.Init(); err != nil {
+		t.Fatal(err)
+	}
+	defer screen.Fini()
+	screen.SetSize(100, 30)
+	marked := func() string {
+		r.pages.SetRect(0, 0, 100, 30)
+		r.pages.Draw(screen)
+		var b strings.Builder
+		for col := 1; col <= 24; col++ {
+			mainc, _, style, _ := screen.GetContent(col, 1)
+			if fg, _, _ := style.Decompose(); fg == lintMarkColor {
+				b.WriteRune(mainc)
+			} else {
+				b.WriteRune('.')
+			}
+		}
+		return b.String()
+	}
+	if got := marked(); got != "програму...........тескт" {
+		t.Fatalf("marked after lint: %q", got)
+	}
+	if selected, _, _ := r.area.GetSelection(); selected != "програму" {
+		t.Fatalf("selection changed by marking: %q", selected)
+	}
+
+	a.skipError(0)
+	if got := marked(); got != "...................тескт" {
+		t.Fatalf("marked after skip: %q", got)
+	}
+
+	key(tcell.KeyRune, '!')
+	if got := marked(); strings.ContainsAny(got, "програмутескт") {
+		t.Fatalf("mark kept after edit: %q", got)
+	}
+}
