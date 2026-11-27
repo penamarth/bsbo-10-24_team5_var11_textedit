@@ -38,12 +38,12 @@ opt Индекс выбранной ошибки действителен
         AppContext -> AppContext : использовать Diagnostic.Suggestions
     else Подсказки есть в кеше
         AppContext -> Document : SetSuggestions(index, cached)
-    else Линтер реализует lint.Suggester
+    else Линтер доступен
         AppContext -> Linter : Suggest(word, lintOpts.MaxSuggestions)
         Linter --> AppContext : suggestions
         AppContext -> AppContext : сохранить подсказки в кеше
         AppContext -> Document : SetSuggestions(index, suggestions)
-    else Источника подсказок нет
+    else Линтер недоступен
         AppContext -> AppContext : вернуть пустой список вариантов
     end
     AppContext -> User : Показать варианты исправления

@@ -43,7 +43,7 @@ func terminalWithLinter(t *testing.T, linter lint.Linter) (*AppContext, *Rendere
 	r.app.SetScreen(screen)
 	screen.SetSize(100, 30)
 	t.Cleanup(screen.Fini)
-	a := NewAppContext(NewFileSystemAPI(), r, linter)
+	a := NewAppContext(NewFileSystemAPI(), r, linter, nil)
 	r.app.SetFocus(r.area)
 	draw := func() { r.pages.SetRect(0, 0, 100, 30); r.pages.Draw(screen); screen.Show() }
 	draw()

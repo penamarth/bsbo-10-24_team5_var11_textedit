@@ -17,7 +17,7 @@ func terminal(t *testing.T) (*AppContext, *Renderer, func(tcell.Key, rune)) {
 	r.app.SetScreen(screen)
 	screen.SetSize(100, 30)
 	t.Cleanup(screen.Fini)
-	a := NewAppContext(NewFileSystemAPI(), r, nil)
+	a := NewAppContext(NewFileSystemAPI(), r, nil, nil)
 	r.app.SetFocus(r.area)
 	draw := func() { r.pages.SetRect(0, 0, 100, 30); r.pages.Draw(screen); screen.Show() }
 	draw()

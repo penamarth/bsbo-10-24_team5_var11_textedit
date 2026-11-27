@@ -42,7 +42,7 @@ func TestAppLintMapsPositionsAndOwnsResult(t *testing.T) {
 	fake := &fakeLinter{result: lint.Result{Success: true, Errors: []lint.Error{
 		{Start: len("Я "), End: len("Я програму"), Word: "програму", Message: "опечатка", Suggestions: []string{"программа"}},
 	}}}
-	a := NewAppContext(NewFileSystemAPI(), NewRenderer(), fake)
+	a := NewAppContext(NewFileSystemAPI(), NewRenderer(), fake, nil)
 	a.SetText("Я *програму*.")
 	a.lintOpts = lint.Options{Language: "ru", MaxSuggestions: 3}
 	if err := a.runLint(); err != nil {
@@ -66,7 +66,7 @@ func TestAppLintMapsPositionsAndOwnsResult(t *testing.T) {
 
 func TestAppLintPassesPlainTextWithoutMarkup(t *testing.T) {
 	fake := &fakeLinter{result: lint.Result{Success: true}}
-	a := NewAppContext(NewFileSystemAPI(), NewRenderer(), fake)
+	a := NewAppContext(NewFileSystemAPI(), NewRenderer(), fake, nil)
 	a.SetText("#set text(lang: \"ru\")\nСлово $x^2$ ещё.")
 	if err := a.runLint(); err != nil {
 		t.Fatal(err)
@@ -83,7 +83,7 @@ func TestAppLintPassesPlainTextWithoutMarkup(t *testing.T) {
 
 func TestAppLintFailurePreservesDiagnostics(t *testing.T) {
 	for _, linter := range []lint.Linter{nil, &fakeLinter{result: lint.Result{ErrorMessage: "сбой"}}} {
-		a := NewAppContext(NewFileSystemAPI(), NewRenderer(), linter)
+		a := NewAppContext(NewFileSystemAPI(), NewRenderer(), linter, nil)
 		a.SetText("текст")
 		before := []Diagnostic{{Start: 0, End: len("текст"), Word: "текст", Skipped: true}}
 		a.document.SetDiagnostics(before)
@@ -98,7 +98,7 @@ func TestAppLintFailurePreservesDiagnostics(t *testing.T) {
 }
 
 func TestAppLintSuccessClearsOldState(t *testing.T) {
-	a := NewAppContext(NewFileSystemAPI(), NewRenderer(), &fakeLinter{result: lint.Result{Success: true}})
+	a := NewAppContext(NewFileSystemAPI(), NewRenderer(), &fakeLinter{result: lint.Result{Success: true}}, nil)
 	a.document.SetDiagnostics([]Diagnostic{{Word: "old", Skipped: true}})
 	a.suggCache = map[string][]string{"old": {"older"}}
 	if err := a.runLint(); err != nil {
@@ -115,7 +115,7 @@ func TestAppSuggestionsAreLazyAndCached(t *testing.T) {
 			{Start: 0, End: len("програму"), Word: "програму"},
 			{Start: len("програму "), End: len("програму програму"), Word: "програму"},
 		}}}, suggestions: suggestions}
-		a := NewAppContext(NewFileSystemAPI(), NewRenderer(), fake)
+		a := NewAppContext(NewFileSystemAPI(), NewRenderer(), fake, nil)
 		a.SetText("програму програму")
 		a.lintOpts.MaxSuggestions = 2
 		if err := a.runLint(); err != nil {
@@ -151,7 +151,7 @@ func TestAppSuggestionsAreLazyAndCached(t *testing.T) {
 
 func TestAppSuggestionsReadyMissingAndInvalid(t *testing.T) {
 	fake := &fakeSuggester{fakeLinter: &fakeLinter{}}
-	a := NewAppContext(NewFileSystemAPI(), NewRenderer(), fake)
+	a := NewAppContext(NewFileSystemAPI(), NewRenderer(), fake, nil)
 	a.document.SetDiagnostics([]Diagnostic{{Word: "word", Suggestions: []string{"ready"}}})
 	if got := a.suggestions(0); len(got) != 1 || got[0] != "ready" || fake.calls != 0 {
 		t.Fatal("ready suggestions not used")
@@ -181,7 +181,7 @@ func TestAppCacheResetOnDocumentChanges(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fake := &fakeLinter{}
-			a := NewAppContext(NewFileSystemAPI(), NewRenderer(), fake)
+			a := NewAppContext(NewFileSystemAPI(), NewRenderer(), fake, nil)
 			a.suggCache = map[string][]string{"old": {"older"}}
 			a.document.SetDiagnostics([]Diagnostic{{Word: "old"}})
 			a.currentError = 0
@@ -195,7 +195,7 @@ func TestAppCacheResetOnDocumentChanges(t *testing.T) {
 			}
 		})
 	}
-	a := NewAppContext(NewFileSystemAPI(), NewRenderer(), nil)
+	a := NewAppContext(NewFileSystemAPI(), NewRenderer(), nil, nil)
 	a.suggCache = map[string][]string{"old": {"older"}}
 	a.OpenInitial(path + ".missing")
 	if len(a.suggCache) != 1 {
@@ -205,7 +205,7 @@ func TestAppCacheResetOnDocumentChanges(t *testing.T) {
 
 func TestAppFixRechecksAndFocusesRemainingError(t *testing.T) {
 	fake := &fakeLinter{result: lint.Result{Success: true, Errors: []lint.Error{{Start: len("программа "), End: len("программа ашипка"), Word: "ашипка"}}}}
-	a := NewAppContext(NewFileSystemAPI(), NewRenderer(), fake)
+	a := NewAppContext(NewFileSystemAPI(), NewRenderer(), fake, nil)
 	a.SetText("програму ашипка")
 	a.document.SetDiagnostics([]Diagnostic{{Start: 0, End: len("програму"), Word: "програму"}})
 	a.suggCache = map[string][]string{"програму": {"программа"}}

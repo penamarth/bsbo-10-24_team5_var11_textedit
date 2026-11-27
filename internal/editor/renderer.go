@@ -23,6 +23,7 @@ type Renderer struct {
 	area      *tview.TextArea
 	status    *tview.TextView
 	editorCol *tview.Flex
+	preview   *tview.TextView
 	root      *tview.Flex
 	views     []ErrorView
 	errCount  int
@@ -30,18 +31,22 @@ type Renderer struct {
 	path      string
 	modified  bool
 	updating  bool
+	syncUI    bool
 }
 
 func NewRenderer() *Renderer {
 	r := &Renderer{
-		app:    tview.NewApplication(),
-		pages:  tview.NewPages(),
-		area:   tview.NewTextArea(),
-		status: tview.NewTextView(),
+		app:     tview.NewApplication(),
+		pages:   tview.NewPages(),
+		area:    tview.NewTextArea(),
+		status:  tview.NewTextView(),
+		preview: tview.NewTextView().SetDynamicColors(true).SetScrollable(true).SetWrap(true),
 	}
 	r.area.SetBorder(true)
 	r.area.SetPlaceholder("Введите текст…")
-	help := tview.NewTextView().SetText("F1 Справка · F2 Сохранить · F3 Открыть · F4 Новый · F5 Проверка · F6 Сохранить как · F7/F8 Ошибки · F9 Исправить · F10 Выход · F11 Форматировать")
+	r.preview.SetBorder(true).SetTitle(" Предпросмотр Typst ")
+
+	help := tview.NewTextView().SetText("F1 Справка · F2 Сохранить · F3 Открыть · F4 Новый · F5 Проверка · F6 Сохранить как · F7/F8 Ошибки · F9 Исправить · F10 Выход · F11 Форматировать · F12 Превью")
 	r.editorCol = tview.NewFlex().SetDirection(tview.FlexRow).
 		AddItem(r.area, 0, 1, true).AddItem(r.status, 1, 0, false).AddItem(help, 2, 0, false)
 	r.root = tview.NewFlex().AddItem(r.editorCol, 0, 1, true)
@@ -270,6 +275,32 @@ func (r *Renderer) AskPath(title, initial string, done func(string), cancel func
 		return input(event, field.GetText())
 	})
 	r.show(form, 64, 7)
+}
+
+func (r *Renderer) OpenPreview() {
+	r.root.AddItem(r.preview, 0, 1, false)
+	r.preview.SetText("Компиляция...")
+}
+
+func (r *Renderer) ClosePreview() {
+	r.root.RemoveItem(r.preview)
+	r.preview.Clear()
+}
+
+func (r *Renderer) ShowPreview(content string) {
+	r.preview.SetText(content)
+}
+
+func (r *Renderer) ShowPreviewError(errText string) {
+	r.preview.SetText("[red]" + tview.Escape(errText) + "[-]")
+}
+
+func (r *Renderer) QueueUpdateDraw(fn func()) {
+	if r.syncUI {
+		fn()
+		return
+	}
+	r.app.QueueUpdateDraw(fn)
 }
 
 func (r *Renderer) Run() error { return r.app.Run() }

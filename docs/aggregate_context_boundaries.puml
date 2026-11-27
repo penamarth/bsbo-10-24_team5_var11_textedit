@@ -1,0 +1,80 @@
+@startuml
+left to right direction
+hide empty members
+skinparam classAttributeIconSize 0
+
+rectangle "Редактирование документа" as Editing <<Ограниченный контекст>> {
+  class AppContext <<Сервис приложения>>
+  class Renderer
+  class FileSystemAPI
+  class SyntaxHighlighter {
+    +highlight(text, format)
+  }
+  rectangle "Документ" <<Агрегат>> {
+    class Document <<Корень агрегата>> {
+      -path
+      -text
+      -savedText
+      +SetText(text)
+      +ApplyFix(index, replacement)
+      +Modified()
+    }
+    class Diagnostic <<Объект-значение>> {
+      start, end
+      word, suggestions, skipped
+    }
+    Document *-- Diagnostic
+  }
+  AppContext --> Document
+  AppContext --> Renderer
+  AppContext --> FileSystemAPI
+  Renderer --> SyntaxHighlighter
+}
+
+rectangle "Проверка правописания" as Spelling <<Ограниченный контекст>> {
+  interface Linter {
+    +Check(text, options)
+    +Suggest(word, limit)
+  }
+  class TextLinter
+  class HunspellLinter
+  class "lint.Result" as LintResult <<Объект-значение>>
+  TextLinter ..|> Linter
+  HunspellLinter ..|> Linter
+  Linter ..> LintResult
+}
+
+rectangle "Форматирование текста" as Formatting <<Ограниченный контекст>> {
+  interface Formatter {
+    +format(text)
+  }
+  class TextFormatter
+  TextFormatter ..|> Formatter
+}
+
+rectangle "Поддержка языка Typst" as Language <<Ограниченный контекст>> {
+  class TypstLSP <<Адаптер>>
+}
+
+rectangle "Предварительный просмотр Typst" as Preview <<Ограниченный контекст>> {
+  interface "preview.Compiler" as Compiler
+  class TypstCLIAdapter <<Адаптер>>
+  class "preview.Result" as PreviewResult <<Объект-значение>>
+  TypstCLIAdapter ..|> Compiler
+  Compiler ..> PreviewResult
+}
+
+class "Typst Language Server" as LanguageServer <<Внешняя система>>
+TypstLSP --> LanguageServer
+class "Typst CLI" as TypstCLI <<Внешняя система>>
+TypstCLIAdapter --> TypstCLI
+AppContext --> Linter : Антикоррупционный слой
+AppContext --> Formatter : Односторонняя зависимость
+AppContext --> TypstLSP : Односторонняя зависимость
+AppContext --> Compiler : Односторонняя зависимость
+
+SyntaxHighlighter -[hidden]-> TextLinter
+LintResult -[hidden]-> TypstCLIAdapter
+PreviewResult -[hidden]-> TextFormatter
+Formatter -[hidden]-> TypstLSP
+@enduml
