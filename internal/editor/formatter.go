@@ -6,7 +6,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/mattn/go-runewidth"
+	"github.com/rivo/tview"
+	"github.com/rivo/uniseg"
 )
 
 // Formatter transforms a document's source without changing the document.
@@ -17,9 +18,16 @@ type Formatter interface {
 // TextFormatter formats unambiguous plain text while preserving layout.
 type TextFormatter struct{}
 
+const sentencePunctuation = ".,!?;:"
+
+type textColumn struct {
+	width int
+	next  rune
+}
+
 type textLine struct {
 	text, ending string
-	columns      map[int]int
+	columns      map[int]textColumn
 	tabbed       bool
 }
 
@@ -44,8 +52,8 @@ func (TextFormatter) Format(text string) (string, error) {
 	var formatted strings.Builder
 	formatted.Grow(len(text))
 	for i, line := range lines {
-		aligned := (i > 0 && linesAligned(line, lines[i-1])) ||
-			(i+1 < len(lines) && linesAligned(line, lines[i+1]))
+		aligned := (i > 0 && mayShareColumns(line, lines[i-1])) ||
+			(i+1 < len(lines) && mayShareColumns(line, lines[i+1]))
 		if aligned {
 			formatted.WriteString(strings.TrimRight(line.text, " \t"))
 		} else {
@@ -57,17 +65,20 @@ func (TextFormatter) Format(text string) (string, error) {
 }
 
 // alignmentColumns records where fields start, in terminal display columns.
-func alignmentColumns(line string) (map[int]int, bool) {
+func alignmentColumns(line string) (map[int]textColumn, bool) {
 	input := []rune(strings.TrimRight(line, " \t"))
-	columns := make(map[int]int)
+	columns := make(map[int]textColumn)
 	column := 0
 	contentSeen := false
 	tabbed := false
 	for i := 0; i < len(input); {
 		if input[i] != ' ' && input[i] != '\t' {
-			column += runewidth.RuneWidth(input[i])
+			start := i
+			for i < len(input) && input[i] != ' ' && input[i] != '\t' {
+				i++
+			}
+			column += uniseg.StringWidth(string(input[start:i]))
 			contentSeen = true
-			i++
 			continue
 		}
 		width := 0
@@ -76,7 +87,7 @@ func alignmentColumns(line string) (map[int]int, bool) {
 				if contentSeen {
 					tabbed = true
 				}
-				step := 8 - column%8
+				step := tview.TabSize
 				column += step
 				width += step
 			} else {
@@ -86,24 +97,36 @@ func alignmentColumns(line string) (map[int]int, bool) {
 			i++
 		}
 		if contentSeen && i < len(input) {
-			columns[column] = width
+			columns[column] = textColumn{width: width, next: input[i]}
 		}
 	}
 	return columns, tabbed
 }
 
-func linesAligned(a, b textLine) bool {
-	for column, width := range a.columns {
-		if otherWidth, ok := b.columns[column]; ok && (width >= 2 || otherWidth >= 2) {
-			return true
+func mayShareColumns(a, b textLine) bool {
+	singleSpaceMatches := 0
+	for column, field := range a.columns {
+		if other, ok := b.columns[column]; ok {
+			if unicode.IsPunct(field.next) || unicode.IsPunct(other.next) {
+				if field.next == other.next || (field.width >= 2 && other.width >= 2) {
+					return true
+				}
+			} else if field.width >= 2 || other.width >= 2 {
+				return true
+			} else {
+				singleSpaceMatches++
+				if singleSpaceMatches >= 2 {
+					return true
+				}
+			}
 		}
-		if width >= 2 && b.tabbed {
+		if field.width >= 2 && b.tabbed {
 			return true
 		}
 	}
 	if a.tabbed {
-		for _, width := range b.columns {
-			if width >= 2 {
+		for _, field := range b.columns {
+			if field.width >= 2 {
 				return true
 			}
 		}
@@ -111,7 +134,11 @@ func linesAligned(a, b textLine) bool {
 	return false
 }
 
-var urlPattern = regexp.MustCompile(`(?i)\b(?:(?:[a-z][a-z0-9+.-]*://|mailto:|tel:|urn:|www\.)[^\s<>"']+|[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+(?:[/?#][^\s<>"']*)?)`)
+// Dotted tokens can be URLs even without a scheme, so preserve them when their
+// meaning is ambiguous with two sentences that have no intervening space.
+var urlPattern = regexp.MustCompile(
+	`(?i:\b(?:(?:[a-z][a-z0-9+.-]*:|www\.)[^\s<>"]+|[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+(?:[/:?#][^\s<>"]*)?))` +
+		`|(?:[\pL\pN-]+\.)+[\pL\pN-]{2,}(?:[/:?#][^\s<>"]*)?`)
 
 func formatTextLine(line string) string {
 	input := []rune(strings.TrimRight(line, " \t"))
@@ -119,17 +146,22 @@ func formatTextLine(line string) string {
 	for indent < len(input) && (input[indent] == ' ' || input[indent] == '\t') {
 		indent++
 	}
-	if !isUnambiguousProse(input[indent:]) {
+	if !canFormatProse(input[indent:]) {
 		return string(input)
 	}
 	protected := make([]bool, len(input))
 	inputText := string(input)
+	byteOffset, runeOffset := 0, 0
 	for _, match := range urlPattern.FindAllStringIndex(inputText, -1) {
-		start := utf8.RuneCountInString(inputText[:match[0]])
-		end := utf8.RuneCountInString(inputText[:match[1]])
-		for i := start; i < end; i++ {
-			protected[i] = true
+		runeOffset += utf8.RuneCountInString(inputText[byteOffset:match[0]])
+		start := runeOffset
+		runeOffset += utf8.RuneCountInString(inputText[match[0]:match[1]])
+		if !isDecimalLiteral(inputText[match[0]:match[1]]) {
+			for i := start; i < runeOffset; i++ {
+				protected[i] = true
+			}
 		}
+		byteOffset = match[1]
 	}
 	result := append([]rune(nil), input[:indent]...)
 	for i := indent; i < len(input); i++ {
@@ -138,9 +170,16 @@ func formatTextLine(line string) string {
 			result = append(result, ch)
 			continue
 		}
-		if strings.ContainsRune(".,!?;:", ch) {
-			for len(result) > indent && result[len(result)-1] == ' ' {
-				result = result[:len(result)-1]
+		if strings.ContainsRune(sentencePunctuation, ch) {
+			previous := i - 1
+			for previous >= indent && input[previous] == ' ' {
+				previous--
+			}
+			separatedURL := previous >= indent && previous < i-1 && protected[previous]
+			if !separatedURL {
+				for len(result) > indent && result[len(result)-1] == ' ' {
+					result = result[:len(result)-1]
+				}
 			}
 			result = append(result, ch)
 			for i+1 < len(input) && input[i+1] == ' ' {
@@ -161,8 +200,8 @@ func formatTextLine(line string) string {
 	return string(result)
 }
 
-// isUnambiguousProse keeps tabs, wide gaps and short two-field rows intact.
-func isUnambiguousProse(line []rune) bool {
+// canFormatProse keeps tabs, wide gaps and short two-field rows intact.
+func canFormatProse(line []rune) bool {
 	wordGaps := 0
 	for i := 0; i < len(line); i++ {
 		if line[i] == '\t' {
@@ -180,7 +219,7 @@ func isUnambiguousProse(line []rune) bool {
 			return false
 		}
 		if width == 2 && start > 0 && i+1 < len(line) && isWordRune(line[i+1]) &&
-			(isWordRune(line[start-1]) || strings.ContainsRune(".,!?;:", line[start-1])) {
+			(isWordRune(line[start-1]) || strings.ContainsRune(sentencePunctuation, line[start-1])) {
 			if unicode.IsDigit(line[start-1]) || unicode.IsDigit(line[i+1]) || unicode.IsUpper(line[i+1]) {
 				return false
 			}
@@ -188,7 +227,8 @@ func isUnambiguousProse(line []rune) bool {
 		}
 	}
 	return wordGaps == 0 || (wordGaps == 1 && len(strings.Fields(string(line))) >= 3 &&
-		len(line) > 0 && strings.ContainsRune(".!?", line[len(line)-1]))
+		len(line) > 0 && unicode.IsUpper(line[0]) && startsWithSentenceSubject(line) &&
+		strings.ContainsRune(".!?", line[len(line)-1]))
 }
 
 func isWordRune(ch rune) bool {
@@ -199,6 +239,10 @@ func isNumericPunctuation(line []rune, i int) bool {
 	if !strings.ContainsRune(".,:;", line[i]) {
 		return false
 	}
+	if (line[i] == '.' || line[i] == ',') && i+1 < len(line) && unicode.IsDigit(line[i+1]) &&
+		(i == 0 || !isWordRune(line[i-1])) {
+		return true
+	}
 	left, right := i-1, i+1
 	for left >= 0 && line[left] == ' ' {
 		left--
@@ -207,4 +251,34 @@ func isNumericPunctuation(line []rune, i int) bool {
 		right++
 	}
 	return left >= 0 && right < len(line) && unicode.IsDigit(line[left]) && unicode.IsDigit(line[right])
+}
+
+// A numeric domain-shaped match such as 2.75 is a number, not a URL.
+func isDecimalLiteral(text string) bool {
+	dots := 0
+	for _, ch := range text {
+		if ch == '.' {
+			dots++
+		} else if !unicode.IsDigit(ch) {
+			return false
+		}
+	}
+	return dots == 1
+}
+
+// A short list of sentence subjects makes isolated rows less likely to be
+// mistaken for prose. Other ambiguous rows are left alone.
+func startsWithSentenceSubject(line []rune) bool {
+	fields := strings.Fields(string(line))
+	if len(fields) == 0 {
+		return false
+	}
+	first := strings.ToLower(strings.TrimRight(fields[0], sentencePunctuation))
+	switch first {
+	case "я", "ты", "он", "она", "оно", "мы", "вы", "они", "это",
+		"i", "you", "he", "she", "it", "we", "they", "this", "that":
+		return true
+	default:
+		return false
+	}
 }
