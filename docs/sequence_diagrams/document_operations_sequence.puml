@@ -21,10 +21,12 @@ else F4 — создать
 end
 ref over User, Renderer : Защита несохранённых изменений
 alt Пользователь выбрал открытие файла
-    AppContext -> FileSystemAPI : Read(path)
-    FileSystemAPI --> AppContext : данные файла
-    AppContext -> Document : NewDocument()
-    AppContext -> Document : load(path, data)
+    AppContext -> Document : NewDocument(files)
+    AppContext -> Document : Open(path)
+    Document -> FileSystemAPI : Read(path)
+    FileSystemAPI --> Document : данные файла
+    Document -> Document : проверить UTF-8; сохранить исходные переводы строк
+    Document --> AppContext : результат открытия
 else Пользователь выбрал создание
     AppContext -> Document : NewDocument()
 end
@@ -45,17 +47,18 @@ ref over AppContext, Renderer : Сохранение файла
 opt «Сохранить как» или первое сохранение
     AppContext -> Renderer : Запросить путь
     User -> AppContext : Подтвердить путь
-    AppContext -> FileSystemAPI : Exists(path)
+    AppContext -> AppContext : os.Lstat(path)
     opt Выбран другой существующий файл
         AppContext -> Renderer : Запросить подтверждение замены
         User -> AppContext : Подтвердить замену
     end
 end
-AppContext -> Document : bytesForSave()
-Document --> AppContext : data
-AppContext -> FileSystemAPI : Write(path, data)
-FileSystemAPI --> AppContext : запись завершена
-AppContext -> Document : markSaved(path, data)
+AppContext -> Document : Save(path)
+Document -> Document : подготовить буфер; сохранить BOM при необходимости
+Document -> FileSystemAPI : Write(path, data)
+FileSystemAPI --> Document : запись завершена
+Document -> Document : обновить path, savedText и original
+Document --> AppContext : nil
 AppContext -> Renderer : Показать статус «Сохранён»
 
 == Защита несохранённых изменений ==

@@ -16,6 +16,7 @@ rectangle "Редактирование документа" as Editing <<Огр�
       -text
       -savedText
       +SetText(text)
+      +Format(formatter)
       +ApplyFix(index, replacement)
       +Modified()
     }
@@ -46,10 +47,12 @@ rectangle "Проверка правописания" as Spelling <<Ограни
 
 rectangle "Форматирование текста" as Formatting <<Ограниченный контекст>> {
   interface Formatter {
-    +format(text)
+    +Format(text) : (string, error)
   }
   class TextFormatter
+  class TypstFormatter
   TextFormatter ..|> Formatter
+  TypstFormatter ..|> Formatter
 }
 
 rectangle "Поддержка языка Typst" as Language <<Ограниченный контекст>> {
@@ -66,10 +69,13 @@ rectangle "Предварительный просмотр Typst" as Preview <<�
 
 class "Typst Language Server" as LanguageServer <<Внешняя система>>
 TypstLSP --> LanguageServer
+class "Typstyle" as Typstyle <<Внешний процесс>>
+TypstFormatter -right-> Typstyle
 class "Typst CLI" as TypstCLI <<Внешняя система>>
 TypstCLIAdapter --> TypstCLI
 AppContext --> Linter : Антикоррупционный слой
-AppContext --> Formatter : Односторонняя зависимость
+AppContext ..> Formatter : выбирает стратегию
+Document ..> Formatter : форматирует исходник
 AppContext --> TypstLSP : Односторонняя зависимость
 AppContext --> Compiler : Односторонняя зависимость
 

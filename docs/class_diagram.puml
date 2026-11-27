@@ -11,6 +11,7 @@ class AppContext {
   +SaveAs()
   +Lint()
   +FixError()
+  +Format()
   +TogglePreview()
   +ClosePreview()
 }
@@ -19,9 +20,11 @@ class Document {
   -text : string
   -savedText : string
   +Modified() : bool
-  -load(path, data) : error
-  -bytesForSave() : []byte
-  -markSaved(path, data)
+  +Text() : string
+  +Path() : string
+  +Open(path) : error
+  +Save(path) : error
+  +Format(formatter Formatter) : (string, error)
   +SetText(text)
   +SetDiagnostics(diagnostics)
   +ApplyFix(index, replacement) : error
@@ -34,6 +37,7 @@ class Diagnostic {
 }
 class Renderer {
   +Render(text, path, modified, replace)
+  -replaceWithUndo(text)
   +ShowDiagnostics(views)
   +OpenPreview()
   +ClosePreview()
@@ -41,7 +45,6 @@ class Renderer {
   +ShowPreviewError(message)
 }
 class FileSystemAPI {
-  +Exists(path)
   +Read(path)
   +Write(path, data)
 }
@@ -49,6 +52,7 @@ class ErrorView
 AppContext *-- "1" Document
 Document *-- "0..*" Diagnostic
 AppContext --> FileSystemAPI
+Document --> FileSystemAPI
 AppContext --> Renderer
 Renderer --> ErrorView
 
@@ -69,11 +73,16 @@ package "Проверка правописания" {
 AppContext --> Linter
 
 interface Formatter {
-  +format(text)
+  +Format(text string) : (string, error)
 }
 class TextFormatter
+class TypstFormatter
+class "Typstyle" as Typstyle <<Внешний процесс>>
 TextFormatter ..|> Formatter
-AppContext --> Formatter
+TypstFormatter ..|> Formatter
+TypstFormatter --> Typstyle : stdin / stdout
+AppContext ..> Formatter : выбирает
+Document ..> Formatter : вызывает
 class SyntaxHighlighter {
   +highlight(text, format)
 }
