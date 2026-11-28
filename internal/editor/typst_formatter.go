@@ -10,9 +10,9 @@ import (
 // TypstFormatter formats a complete Typst source using the typstyle executable.
 type TypstFormatter struct{}
 
-func (TypstFormatter) Format(text string) (string, error) {
+func (TypstFormatter) Format(doc *Document) (string, error) {
 	cmd := exec.Command("typstyle", "--no-reorder-import-items", "--wrap-text=none")
-	cmd.Stdin = strings.NewReader(text)
+	cmd.Stdin = strings.NewReader(doc.Text())
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()

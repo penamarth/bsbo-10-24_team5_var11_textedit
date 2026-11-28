@@ -37,11 +37,6 @@ func (d *Document) SetText(text string) {
 	d.diagnostics = nil
 }
 
-// Format uses the complete current source, including unsaved changes.
-func (d *Document) Format(formatter Formatter) (string, error) {
-	return formatter.Format(d.text)
-}
-
 func (d *Document) Open(path string) error {
 	abs, err := filepath.Abs(path)
 	if err != nil {

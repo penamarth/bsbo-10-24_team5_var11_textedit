@@ -10,9 +10,10 @@ import (
 	"github.com/rivo/uniseg"
 )
 
-// Formatter transforms a document's source without changing the document.
+// Formatter reads the document and returns a proposed replacement for its source.
+// It must leave the document unchanged.
 type Formatter interface {
-	Format(text string) (string, error)
+	Format(doc *Document) (string, error)
 }
 
 // TextFormatter formats unambiguous plain text while preserving layout.
@@ -31,7 +32,8 @@ type textLine struct {
 	tabbed       bool
 }
 
-func (TextFormatter) Format(text string) (string, error) {
+func (TextFormatter) Format(doc *Document) (string, error) {
+	text := doc.Text()
 	var lines []textLine
 	start := 0
 	for i := 0; i < len(text); i++ {

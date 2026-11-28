@@ -9,6 +9,38 @@ import (
 	"github.com/gdamore/tcell/v2"
 )
 
+type formatterFunc func(*Document) (string, error)
+
+func (f formatterFunc) Format(doc *Document) (string, error) { return f(doc) }
+
+func TestTerminalFormatPassesCurrentDocumentToStrategy(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "document.TYP")
+	if err := os.WriteFile(path, []byte("saved"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	a, r, key := terminal(t)
+	a.OpenInitial(path)
+	r.area.Select(len("saved"), len("saved"))
+	typeText(key, " edit")
+	calls := 0
+	a.formatters[".typ"] = formatterFunc(func(doc *Document) (string, error) {
+		calls++
+		if doc != a.document {
+			t.Fatal("formatter did not receive the active document")
+		}
+		if doc.Path() != path || doc.Text() != "saved edit" || !doc.Modified() {
+			t.Fatalf("formatter received path %q, text %q, modified = %v", doc.Path(), doc.Text(), doc.Modified())
+		}
+		return "formatted", nil
+	})
+
+	key(tcell.KeyCtrlG, 0)
+
+	if calls != 1 || a.document.Text() != "formatted" {
+		t.Fatalf("format: %d calls, document = %q", calls, a.document.Text())
+	}
+}
+
 func TestTerminalFormatWholeDocumentAndUndo(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "document.txt")
 	original := "first \t\r\n   second  \r\nlast"

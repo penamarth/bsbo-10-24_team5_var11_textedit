@@ -15,11 +15,14 @@ func TestTextFormatterTrimsOnlyLineEndings(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := formatter.Format(tc.input)
+			doc := NewDocument(nil)
+			doc.SetText(tc.input)
+			got, err := formatter.Format(doc)
 			if err != nil || got != tc.want {
 				t.Fatalf("Format(%q) = %q, %v; want %q", tc.input, got, err, tc.want)
 			}
-			again, err := formatter.Format(got)
+			doc.SetText(got)
+			again, err := formatter.Format(doc)
 			if err != nil || again != got {
 				t.Fatalf("second Format(%q) = %q, %v", got, again, err)
 			}

@@ -4,6 +4,7 @@ hide empty members
 skinparam classAttributeIconSize 0
 
 class AppContext {
+  -formatters : map[string]Formatter
   -previewOpen : bool
   +New()
   +Open()
@@ -26,7 +27,6 @@ class Document {
   +Path() : string
   +Open(path) : error
   +Save(path) : error
-  +Format(formatter Formatter) : (string, error)
   +SetText(text)
   +SetDiagnostics(diagnostics)
   +ApplyFix(index, replacement) : error
@@ -77,16 +77,16 @@ package "Проверка правописания" {
 AppContext --> Linter
 
 interface Formatter {
-  +Format(text string) : (string, error)
+  +Format(doc *Document) : (string, error)
 }
 class TextFormatter
-class TypstFormatter
+class TypstFormatter <<Адаптер>>
 class "Typstyle" as Typstyle <<Внешний процесс>>
 TextFormatter ..|> Formatter
 TypstFormatter ..|> Formatter
 TypstFormatter --> Typstyle : stdin / stdout
-AppContext ..> Formatter : выбирает
-Document ..> Formatter : вызывает
+AppContext --> "0..*" Formatter : хранит и выбирает
+Formatter ..> Document : читает исходник
 class SyntaxHighlighter {
   +highlight(text, format)
 }

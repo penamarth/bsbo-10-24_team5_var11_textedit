@@ -17,6 +17,7 @@ type AppContext struct {
 	renderer      *Renderer
 	files         *FileSystemAPI
 	linter        lint.Linter
+	formatters    map[string]Formatter
 	lintOpts      lint.Options
 	suggCache     map[string][]string
 	dialog        bool
@@ -35,9 +36,13 @@ type AppContext struct {
 
 func NewAppContext(files *FileSystemAPI, renderer *Renderer, linter lint.Linter, compiler preview.Compiler) *AppContext {
 	a := &AppContext{
-		files:        files,
-		renderer:     renderer,
-		linter:       linter,
+		files:    files,
+		renderer: renderer,
+		linter:   linter,
+		formatters: map[string]Formatter{
+			".txt": TextFormatter{},
+			".typ": TypstFormatter{},
+		},
 		lintOpts:     lint.Options{Language: "ru"},
 		currentError: -1,
 		compiler:     compiler,
@@ -116,18 +121,16 @@ func (a *AppContext) SaveAs() { a.save(true, func() {}) }
 func (a *AppContext) Quit()   { a.guard(a.renderer.Stop) }
 
 func (a *AppContext) Format() {
-	path := a.document.Path()
-	var formatter Formatter
-	switch {
-	case path == "" || strings.EqualFold(filepath.Ext(path), ".txt"):
-		formatter = TextFormatter{}
-	case strings.EqualFold(filepath.Ext(path), ".typ"):
-		formatter = TypstFormatter{}
-	default:
+	extension := ".txt"
+	if path := a.document.Path(); path != "" {
+		extension = strings.ToLower(filepath.Ext(path))
+	}
+	formatter := a.formatters[extension]
+	if formatter == nil {
 		a.message("Для этого формата нет форматтера")
 		return
 	}
-	formatted, err := a.document.Format(formatter)
+	formatted, err := formatter.Format(a.document)
 	if err != nil {
 		a.message(err.Error())
 		return
