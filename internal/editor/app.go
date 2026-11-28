@@ -26,6 +26,11 @@ type AppContext struct {
 	previewMu     sync.Mutex
 	previewTimer  *time.Timer
 	previewCancel context.CancelFunc
+
+	language        languageSession
+	languageDoc     *Document
+	languagePath    string
+	inputGeneration uint64
 }
 
 func NewAppContext(files *FileSystemAPI, renderer *Renderer, linter lint.Linter, compiler preview.Compiler) *AppContext {
@@ -44,6 +49,8 @@ func NewAppContext(files *FileSystemAPI, renderer *Renderer, linter lint.Linter,
 }
 
 func (a *AppContext) refresh(replace bool) {
+	a.inputGeneration++
+	a.syncLSP()
 	a.renderer.Render(a.document.Text(), a.document.Path(), a.document.Modified(), replace)
 }
 

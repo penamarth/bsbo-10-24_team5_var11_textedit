@@ -12,6 +12,8 @@ class AppContext {
   +Lint()
   +FixError()
   +Format()
+  -requestLSP(method)
+  -syncLSP()
   +TogglePreview()
   +ClosePreview()
 }
@@ -39,6 +41,8 @@ class Renderer {
   +Render(text, path, modified, replace)
   -replaceWithUndo(text)
   +ShowDiagnostics(views)
+  +ChooseCompletion(items, done)
+  +ShowHover(text)
   +OpenPreview()
   +ClosePreview()
   +ShowPreview(content)
@@ -89,7 +93,34 @@ class SyntaxHighlighter {
 Renderer --> SyntaxHighlighter
 
 package "Поддержка языка Typst" {
-  class TypstLSP <<Адаптер>>
+  interface languageSession {
+    +Update(text)
+    +Request(text, offset, method, reply)
+    +Close() : канал завершения
+  }
+  class "lsp.Session" as Session {
+    -pending : chan work
+    -run(ctx, path)
+  }
+  class "lsp.client" as Client <<Адаптер>> {
+    -uri : string
+    -version : int
+    -sync(ctx, text)
+    -query(ctx, work)
+    -close()
+  }
+  class "lsp.Result" as LanguageResult {
+    Hint : string
+    Items : []Completion
+  }
+  class "lsp.Completion" as Completion {
+    Label : string
+    +Replacement(source)
+  }
+  Session ..|> languageSession
+  Session --> Client : запускает
+  languageSession ..> LanguageResult
+  LanguageResult *-- "0..*" Completion
 }
 package "Предварительный просмотр Typst" {
   interface "preview.Compiler" as Compiler {
@@ -106,6 +137,9 @@ package "Предварительный просмотр Typst" {
 }
 class "Typst CLI" as TypstCLI <<Внешняя система>>
 TypstCLIAdapter --> TypstCLI
-AppContext --> TypstLSP
+class Tinymist <<Внешний процесс>>
+Client --> Tinymist : LSP по stdin / stdout
+AppContext --> languageSession
+Renderer ..> Completion
 AppContext --> Compiler
 @enduml

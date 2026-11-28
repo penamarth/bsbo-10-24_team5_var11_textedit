@@ -1,0 +1,68 @@
+@startuml
+title Интеллектуальная поддержка языка Typst
+actor Пользователь as User
+participant Renderer
+participant AppContext
+participant Document
+participant "lsp.Session" as Session
+participant "lsp.client" as Client
+participant "Tinymist\n<<внешний процесс>>" as Server
+
+== Команда в редакторе ==
+User -> Renderer : Ctrl+N / Ctrl+Space (дополнение)\nCtrl+R / F11 (справка)
+Renderer -> AppContext : handleInput(event)
+AppContext -> Document : Path(), Text()
+AppContext -> Renderer : Позиция курсора, строка состояния
+AppContext ->> Session : Request(снимок, позиция, операция, обработчик)
+
+== Фоновая синхронизация ==
+alt Первое обращение к серверу для этого документа
+    Session -> Client : startClient(path)
+    Client -> Server : initialize
+    Server --> Client : Возможности сервера
+    Client -> Server : initialized, textDocument/didOpen(текст, версия 1)
+else Изменился текст буфера
+    Client -> Server : textDocument/didChange(снимок, следующая версия)
+end
+Client -> Server : textDocument/completion или textDocument/hover\nURI, строка и столбец UTF-16
+opt Пользователь продолжает печатать, пока сервер обрабатывает запрос
+    User -> Renderer : Ввести текст
+    Renderer -> AppContext : textChanged()
+    AppContext -> Document : SetText(text)
+    AppContext ->> Session : Update(новый снимок)
+end
+Server --> Client : Варианты, описание символа или ошибка
+Client --> Session : Результат или ошибка
+Session ->> AppContext : Обработчик ответа
+AppContext -> Renderer : QueueUpdateDraw(проверка и показ результата)
+
+== Ответ в терминале ==
+alt Документ, курсор или команда изменились
+    AppContext -> AppContext : Отбросить устаревший ответ
+else Сервер недоступен, произошла ошибка или результат пуст
+    AppContext -> Renderer : Сообщение в строке состояния
+else Получена справка
+    AppContext -> Renderer : ShowHover(описание)
+    User -> Renderer : Прокрутить, Esc — закрыть
+else Есть дополнения
+    AppContext -> Renderer : ChooseCompletion(список)
+    alt Подтверждение
+        User -> Renderer : Стрелки, Enter
+        Renderer -> AppContext : Номер выбранного варианта
+        AppContext -> Renderer : Проверить актуальность, replaceRangeWithUndo(...)
+        Renderer -> AppContext : textChanged()
+        AppContext -> Document : SetText(изменённый текст)
+        AppContext ->> Session : Update(новый снимок)
+        Session -> Client : Синхронизировать актуальную версию
+        Client -> Server : textDocument/didChange
+    else Отмена
+        User -> AppContext : Esc
+        AppContext -> Renderer : Закрыть список, вернуть фокус в текст
+    end
+end
+
+== Смена документа, пути или выход ==
+AppContext -> Session : Close()
+Session -> Client : Завершить сеанс
+Client -> Server : didClose, shutdown, exit\nпри штатном завершении
+@enduml
