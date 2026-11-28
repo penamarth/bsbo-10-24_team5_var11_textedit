@@ -4,54 +4,44 @@ actor "Пользователь" as User
 participant AppContext as App
 participant Document as Doc
 participant "formatter : Formatter" as Formatter
-participant Renderer as Renderer
-participant "area : tview.TextArea" as Area
 participant "Typstyle" as Typstyle <<внешний процесс>>
 
 User -> App : Ctrl+G — handleInput() / Format()
 App -> Doc : Path()
 Doc --> App : путь
-alt Новый документ или .txt
-    App -> App : выбрать TextFormatter{}
-else Расширение .typ
-    App -> App : выбрать TypstFormatter{}
-else Другое расширение
-    App -> Renderer : Choose("Для этого формата нет форматтера")
-    Renderer --> User : Показать сообщение
-end
-
-opt Формат поддерживается
-    App -> Doc : Format(formatter)
-    Doc -> Formatter : Format(d.text)
-    note right of Doc
+App -> App : выбрать стратегию из formatters
+note left of App
+  Новый документ или .txt → TextFormatter
+  .typ → TypstFormatter
+end note
+alt Для расширения есть стратегия
+    App -> Formatter : Format(document)
+    Formatter -> Doc : Text()
+    Doc --> Formatter : текущий исходник
+    note over Doc, Formatter
       Весь текущий исходник,
       включая несохранённые изменения.
-      Выделение не ограничивает обработку.
     end note
     opt Выбран TypstFormatter
-        Formatter -> Typstyle : typstyle --no-reorder-import-items\n--wrap-text=none; исходник в stdin
+        Formatter -> Typstyle : запустить Typstyle\nпередать исходник в stdin
         Typstyle --> Formatter : stdout, stderr, код завершения
     end
-    Formatter --> Doc : результат или ошибка
-    Doc --> App : результат или ошибка
+    Formatter --> App : предложенный текст или ошибка
     alt Ошибка форматтера
-        App -> Renderer : Choose(причина)
-        Renderer --> User : Показать причину
+        App --> User : показать причину
     else Текст не изменился
-        note over App, Area : Буфер и история не меняются; сообщения нет.
+        note right of App : Буфер и история сохраняются.
     else Текст изменился
-        App -> Renderer : replaceWithUndo(formatted)
-        Renderer -> Area : Replace(0, len(text), formatted)
-        Area -> App : textChanged() — обратный вызов
-        App -> App : SetText(area.GetText())
-        App -> Doc : SetText(text)
-        App -> Renderer : Render(..., replace=false)
-        Renderer --> User : Показать текст и состояние
-        note over Renderer, Area
-          Замена отделена в истории отмены.
+        App -> App : применить замену с отменой
+        App -> App : SetText(formatted) при изменении поля ввода
+        App -> Doc : SetText(formatted)
+        App --> User : показать текст и состояние
+        note right of App
           Ctrl+Z возвращает предыдущее содержимое.
           Запись на диск — отдельная команда F2.
         end note
     end
+else Расширение не поддерживается
+    App --> User : показать «Для этого формата нет форматтера»
 end
 @enduml
