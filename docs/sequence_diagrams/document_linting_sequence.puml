@@ -4,7 +4,7 @@ title Линтинг документа
 actor "Пользователь" as User
 participant AppContext
 participant Document
-participant "linter : lint.Linter" as Linter
+participant "linter : «interface» lint.Linter" as Linter
 
 User -> AppContext : F5 — Lint()
 AppContext -> AppContext : runLint()
