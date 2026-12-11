@@ -6,6 +6,12 @@ participant AppContext
 participant Document
 participant "linter : «interface» lint.Linter" as Linter
 
+note over Linter
+  Интерфейс (Check, Suggest).
+  Конкретная реализация — HunspellLinter
+  или TextLinter — подставляется в main()
+end note
+
 User -> AppContext : F5 — Lint()
 AppContext -> AppContext : runLint()
 alt linter == nil
