@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/calllog"
 	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/document"
 	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/lint"
 	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/preview"
@@ -88,6 +89,8 @@ func (a *AppContext) open(path string) {
 }
 
 func (a *AppContext) New() {
+	calllog.Call("AppContext.New()")
+
 	a.guard(func() {
 		a.document = document.New(a.files)
 		a.suggCache = nil
@@ -99,16 +102,26 @@ func (a *AppContext) New() {
 }
 
 func (a *AppContext) Open() {
+	calllog.Call("AppContext.Open()")
+
 	a.askPath("Открыть файл", "", func(path string) {
 		a.guard(func() { a.open(path) })
 	})
 }
 
-func (a *AppContext) Save()   { a.save(false, func() {}) }
-func (a *AppContext) SaveAs() { a.save(true, func() {}) }
-func (a *AppContext) Quit()   { a.guard(a.renderer.Stop) }
+func (a *AppContext) Save() {
+	calllog.Call("AppContext.Save()")
+	a.save(false, func() {})
+}
+func (a *AppContext) SaveAs() {
+	calllog.Call("AppContext.SaveAs()")
+	a.save(true, func() {})
+}
+func (a *AppContext) Quit() { a.guard(a.renderer.Stop) }
 
 func (a *AppContext) Format() {
+	calllog.Call("AppContext.Format()")
+
 	extension := ".txt"
 	if path := a.document.Path(); path != "" {
 		extension = strings.ToLower(filepath.Ext(path))
@@ -184,6 +197,8 @@ func (a *AppContext) save(as bool, continuation func()) {
 }
 
 func (a *AppContext) Lint() {
+	calllog.Call("AppContext.Lint()")
+
 	if err := a.runLint(); err != nil {
 		a.message(err.Error())
 		return
@@ -231,6 +246,8 @@ func (a *AppContext) focusError(i int) {
 }
 
 func (a *AppContext) FixError() {
+	calllog.Call("AppContext.FixError()")
+
 	diagnostics := a.document.Diagnostics()
 	if len(diagnostics) == 0 {
 		return

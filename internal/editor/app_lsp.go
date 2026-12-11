@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/calllog"
 	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/document"
 	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/lsp"
 )
@@ -36,6 +37,8 @@ func (a *AppContext) closeLSP() <-chan struct{} {
 }
 
 func (a *AppContext) requestLSP(method lsp.Method) {
+	calllog.Call("AppContext.requestLSP(method lsp.Method)")
+
 	path := a.document.Path()
 	if path != "" && !strings.EqualFold(filepath.Ext(path), ".typ") {
 		a.renderer.status.SetText("Подсказки Typst доступны для файлов .typ и новых документов")

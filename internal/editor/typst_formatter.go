@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"strings"
 
+	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/calllog"
 	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/document"
 )
 
@@ -13,6 +14,8 @@ import (
 type TypstFormatter struct{}
 
 func (TypstFormatter) Format(doc *document.Document) (string, error) {
+	calllog.Call("TypstFormatter.Format(doc *document.Document)")
+
 	cmd := exec.Command("typstyle", "--no-reorder-import-items", "--wrap-text=none")
 	cmd.Stdin = strings.NewReader(doc.Text())
 	var stderr bytes.Buffer

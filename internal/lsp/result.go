@@ -11,6 +11,7 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
+	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/calllog"
 	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/document"
 )
 
@@ -87,6 +88,8 @@ type Completion struct {
 
 // Replacement combines the server's edits into one undoable TextArea edit.
 func (c Completion) Replacement(snapshot *document.Document) (start, end int, text string, cursor int) {
+	calllog.Call("Completion.Replacement(snapshot *document.Document)")
+
 	source := snapshot.Text()
 	start = c.edits[0].start
 	end = start

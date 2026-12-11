@@ -6,6 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/calllog"
 	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/document"
 )
 
@@ -45,6 +46,8 @@ func (l *TextLinter) add(word string) {
 }
 
 func (l *TextLinter) Check(doc *document.Document, opts Options) Result {
+	calllog.Call("TextLinter.Check(doc *document.Document, opts Options)")
+
 	return checkDocument(doc, func(word string) bool {
 		return utf8.ValidString(word) && !l.known(word)
 	})
@@ -56,6 +59,8 @@ func (l *TextLinter) known(word string) bool {
 }
 
 func (l *TextLinter) Suggest(word string, max int) []string {
+	calllog.Call("TextLinter.Suggest(word string, max int)")
+
 	if max <= 0 {
 		max = defaultMaxSuggestions
 	}

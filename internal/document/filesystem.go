@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"unicode/utf8"
+
+	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/calllog"
 )
 
 type FileSystemAPI struct{}
@@ -13,6 +15,8 @@ type FileSystemAPI struct{}
 func NewFileSystemAPI() *FileSystemAPI { return &FileSystemAPI{} }
 
 func (*FileSystemAPI) Read(doc *Document, path string) error {
+	calllog.Call("FileSystemAPI.Read(doc *Document, path string)")
+
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return err
@@ -42,6 +46,8 @@ func (*FileSystemAPI) Read(doc *Document, path string) error {
 }
 
 func (*FileSystemAPI) Write(doc *Document, path string) error {
+	calllog.Call("FileSystemAPI.Write(doc *Document, path string)")
+
 	if path == "" {
 		return fmt.Errorf("не указан путь сохранения")
 	}

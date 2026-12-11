@@ -3,11 +3,15 @@ package editor
 import (
 	"context"
 	"time"
+
+	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/calllog"
 )
 
 const previewDebounceDelay = 700 * time.Millisecond
 
 func (a *AppContext) TogglePreview() {
+	calllog.Call("AppContext.TogglePreview()")
+
 	if a.previewOpen {
 		a.ClosePreview()
 		return
@@ -18,6 +22,8 @@ func (a *AppContext) TogglePreview() {
 }
 
 func (a *AppContext) ClosePreview() {
+	calllog.Call("AppContext.ClosePreview()")
+
 	a.previewOpen = false
 	a.cancelPreviewCompile()
 	a.renderer.ClosePreview()

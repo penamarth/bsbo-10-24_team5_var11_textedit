@@ -8,6 +8,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
 
+	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/calllog"
 	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/document"
 	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/lsp"
 )
@@ -292,10 +293,14 @@ func (r *Renderer) ClosePreview() {
 }
 
 func (r *Renderer) ShowPreview(content string) {
+	calllog.Call("Renderer.ShowPreview(content string)")
+
 	r.preview.SetText(content)
 }
 
 func (r *Renderer) ShowPreviewError(errText string) {
+	calllog.Call("Renderer.ShowPreviewError(errText string)")
+
 	r.preview.SetText("[red]" + tview.Escape(errText) + "[-]")
 }
 
@@ -311,6 +316,8 @@ func (r *Renderer) Run() error { return r.app.Run() }
 func (r *Renderer) Stop()      { r.app.Stop() }
 
 func (r *Renderer) ChooseCompletion(items []lsp.Completion, done func(int)) {
+	calllog.Call("Renderer.ChooseCompletion(items []lsp.Completion, done func(int))")
+
 	list := tview.NewList().ShowSecondaryText(false)
 	list.SetBorder(true).SetTitle(" Дополнения Typst · Enter / Esc ")
 	for i, item := range items {
@@ -320,6 +327,8 @@ func (r *Renderer) ChooseCompletion(items []lsp.Completion, done func(int)) {
 }
 
 func (r *Renderer) ShowHover(text string) {
+	calllog.Call("Renderer.ShowHover(text string)")
+
 	view := tview.NewTextView().SetScrollable(true).SetWordWrap(true).SetText(text)
 	view.SetBorder(true).SetTitle(" Подсказка Typst · Esc ")
 	r.show(view, 68, 16)

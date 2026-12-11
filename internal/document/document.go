@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"slices"
 	"unicode/utf8"
+
+	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/calllog"
 )
 
 type Diagnostic struct {
@@ -36,8 +38,14 @@ func (d *Document) SetText(text string) {
 	d.diagnostics = nil
 }
 
-func (d *Document) Open(path string) error { return d.files.Read(d, path) }
-func (d *Document) Save(path string) error { return d.files.Write(d, path) }
+func (d *Document) Open(path string) error {
+	calllog.Call("Document.Open(path string)")
+	return d.files.Read(d, path)
+}
+func (d *Document) Save(path string) error {
+	calllog.Call("Document.Save(path string)")
+	return d.files.Write(d, path)
+}
 
 // Snapshot captures the document for work outside the editor event loop.
 func (d *Document) Snapshot() *Document {
@@ -73,6 +81,8 @@ func (d *Document) SetSuggestions(index int, suggestions []string) {
 }
 
 func (d *Document) ApplyFix(index int, replacement string) error {
+	calllog.Call("Document.ApplyFix(index int, replacement string)")
+
 	if index < 0 || index >= len(d.diagnostics) {
 		return fmt.Errorf("ошибка устарела, повторите проверку")
 	}

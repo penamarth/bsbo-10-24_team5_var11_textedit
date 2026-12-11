@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/calllog"
 	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/document"
 )
 
@@ -40,6 +41,8 @@ func NewTypstCLIAdapter(binPath string) *TypstCLIAdapter {
 }
 
 func (a *TypstCLIAdapter) Compile(ctx context.Context, doc *document.Document) (Result, error) {
+	calllog.Call("TypstCLIAdapter.Compile(ctx context.Context, doc *document.Document)")
+
 	ctx, cancel := context.WithTimeout(ctx, a.timeout)
 	defer cancel()
 

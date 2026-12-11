@@ -9,6 +9,7 @@ import (
 	"github.com/rivo/tview"
 	"github.com/rivo/uniseg"
 
+	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/calllog"
 	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/document"
 )
 
@@ -35,6 +36,8 @@ type textLine struct {
 }
 
 func (TextFormatter) Format(doc *document.Document) (string, error) {
+	calllog.Call("TextFormatter.Format(doc *document.Document)")
+
 	text := doc.Text()
 	var lines []textLine
 	start := 0

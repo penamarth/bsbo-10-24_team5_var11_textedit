@@ -16,6 +16,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/sourcegraph/jsonrpc2"
+
+	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/calllog"
 )
 
 type object = map[string]any
@@ -112,6 +114,10 @@ func (c *client) sync(ctx context.Context, text string) error {
 }
 
 func (c *client) query(ctx context.Context, q work) (Result, error) {
+	if q.reply != nil {
+		calllog.Call("client.query(ctx context.Context, q work)")
+	}
+
 	source := q.doc.Text()
 	if err := c.sync(ctx, source); err != nil {
 		return Result{}, err
@@ -141,6 +147,8 @@ func (c *client) query(ctx context.Context, q work) (Result, error) {
 func (c *client) kill() { _ = c.cmd.Process.Kill() }
 
 func (c *client) close() {
+	calllog.Call("client.close()")
+
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	stop := context.AfterFunc(ctx, c.kill)

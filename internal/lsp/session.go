@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/calllog"
 	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/document"
 )
 
@@ -49,6 +50,8 @@ func (s *Session) Update(snapshot *document.Document) {
 
 // Request queries the server against the supplied document snapshot.
 func (s *Session) Request(snapshot *document.Document, offset int, method Method, reply func(Result, error)) {
+	calllog.Call("Session.Request(snapshot *document.Document, offset int, method Method, reply func(Result, error))")
+
 	s.enqueue(work{doc: snapshot, offset: offset, method: method, reply: reply})
 }
 
@@ -63,6 +66,8 @@ func (s *Session) enqueue(q work) {
 // Close cancels outstanding work. The returned channel closes after the
 // server process has been reaped.
 func (s *Session) Close() <-chan struct{} {
+	calllog.Call("Session.Close()")
+
 	s.cancel()
 	return s.done
 }

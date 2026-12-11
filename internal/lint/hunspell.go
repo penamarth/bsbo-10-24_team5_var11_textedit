@@ -7,6 +7,7 @@ import (
 
 	"github.com/client9/gospell"
 
+	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/calllog"
 	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/document"
 )
 
@@ -36,12 +37,16 @@ func NewHunspellLinter() (*HunspellLinter, error) {
 }
 
 func (l *HunspellLinter) Check(doc *document.Document, opts Options) Result {
+	calllog.Call("HunspellLinter.Check(doc *document.Document, opts Options)")
+
 	return checkDocument(doc, func(word string) bool {
 		return hasCyrillic(word) && !l.spell.Spell(word)
 	})
 }
 
 func (l *HunspellLinter) Suggest(word string, max int) []string {
+	calllog.Call("HunspellLinter.Suggest(word string, max int)")
+
 	if max <= 0 {
 		max = defaultMaxSuggestions
 	}
