@@ -1,4 +1,4 @@
-package editor
+package document
 
 import (
 	"os"
@@ -8,7 +8,7 @@ import (
 )
 
 func TestDocumentDiagnosticsAreOwnedCopies(t *testing.T) {
-	d := NewDocument(NewFileSystemAPI())
+	d := New(NewFileSystemAPI())
 	input := []Diagnostic{{Start: 0, End: 2, Word: "я", Suggestions: []string{"мы"}}}
 	d.SetDiagnostics(input)
 	input[0].Word = "changed"
@@ -33,7 +33,7 @@ func TestDocumentDiagnosticsAreOwnedCopies(t *testing.T) {
 }
 
 func TestDocumentApplyFixClearsDiagnostics(t *testing.T) {
-	d := NewDocument(NewFileSystemAPI())
+	d := New(NewFileSystemAPI())
 	d.SetText("Я програму текст")
 	d.SetDiagnostics([]Diagnostic{{Start: len("Я "), End: len("Я програму"), Word: "програму"}})
 	if err := d.ApplyFix(0, "программа"); err != nil {
@@ -56,7 +56,7 @@ func TestDocumentApplyFixRejectsInvalidRanges(t *testing.T) {
 		{"split rune start", 0, 1, 2}, {"split rune end", 0, 0, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			d := NewDocument(NewFileSystemAPI())
+			d := New(NewFileSystemAPI())
 			d.SetText("я ты")
 			d.SetDiagnostics([]Diagnostic{{Start: tc.start, End: tc.end}})
 			before := d.Diagnostics()
@@ -71,7 +71,7 @@ func TestDocumentApplyFixRejectsInvalidRanges(t *testing.T) {
 }
 
 func TestDocumentSkipAndTextChange(t *testing.T) {
-	d := NewDocument(NewFileSystemAPI())
+	d := New(NewFileSystemAPI())
 	d.SetText("програму")
 	d.SetDiagnostics([]Diagnostic{{Start: 0, End: len(d.Text())}})
 	d.SkipError(-1)
@@ -87,7 +87,7 @@ func TestDocumentSkipAndTextChange(t *testing.T) {
 }
 
 func TestDocumentOpenClearsDiagnosticsOnlyOnSuccess(t *testing.T) {
-	d := NewDocument(NewFileSystemAPI())
+	d := New(NewFileSystemAPI())
 	d.SetText("текст")
 	d.SetDiagnostics([]Diagnostic{{Word: "текст"}})
 	path := filepath.Join(t.TempDir(), "document.typ")

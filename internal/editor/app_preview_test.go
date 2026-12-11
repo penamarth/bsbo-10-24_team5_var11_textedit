@@ -5,9 +5,11 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/gdamore/tcell/v2"
+	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/document"
 	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/preview"
 )
 
@@ -16,7 +18,7 @@ type fakeCompiler struct {
 	err error
 }
 
-func (f *fakeCompiler) Compile(_ context.Context, _ string) (preview.Result, error) {
+func (f *fakeCompiler) Compile(_ context.Context, _ *document.Document) (preview.Result, error) {
 	return f.res, f.err
 }
 
@@ -51,4 +53,53 @@ func TestTerminalPreviewHandlesErrorsGracefully(t *testing.T) {
 	if !strings.Contains(r.preview.GetText(false), "typst not found") {
 		t.Fatalf("system error not shown: %q", r.preview.GetText(false))
 	}
+}
+
+type compilerFunc func(context.Context, *document.Document) (preview.Result, error)
+
+func (f compilerFunc) Compile(ctx context.Context, doc *document.Document) (preview.Result, error) {
+	return f(ctx, doc)
+}
+
+func TestPreviewDiscardsCanceledDocumentSnapshot(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		type job struct {
+			ctx context.Context
+			doc *document.Document
+		}
+		started := make(chan job)
+		finish := make(chan struct{})
+		compiler := compilerFunc(func(ctx context.Context, doc *document.Document) (preview.Result, error) {
+			started <- job{ctx: ctx, doc: doc}
+			<-finish
+			return preview.Result{Success: true, Content: doc.Text()}, nil
+		})
+		r := NewRenderer()
+		r.syncUI = true
+		a := NewAppContext(document.NewFileSystemAPI(), r, nil, compiler)
+		a.SetText("old")
+		a.TogglePreview()
+		old := <-started
+
+		a.SetText("new")
+		if old.ctx.Err() == nil || old.doc == a.document || old.doc.Text() != "old" {
+			t.Fatal("editing did not cancel the old compile and preserve its snapshot")
+		}
+		finish <- struct{}{}
+		synctest.Wait()
+		if got := r.preview.GetText(false); strings.Contains(got, "old") {
+			t.Fatalf("canceled preview rendered: %q", got)
+		}
+
+		current := <-started
+		if current.doc.Text() != "new" {
+			t.Fatalf("latest snapshot contains %q", current.doc.Text())
+		}
+		finish <- struct{}{}
+		synctest.Wait()
+		if got := r.preview.GetText(false); got != "new" {
+			t.Fatalf("latest preview = %q", got)
+		}
+		a.ClosePreview()
+	})
 }

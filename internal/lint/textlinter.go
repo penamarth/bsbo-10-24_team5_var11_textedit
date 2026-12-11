@@ -5,6 +5,9 @@ import (
 	"sort"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/calllog"
+	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/document"
 )
 
 //go:embed dict_ru.txt
@@ -42,21 +45,12 @@ func (l *TextLinter) add(word string) {
 	}
 }
 
-func (l *TextLinter) Check(plainText string, opts Options) Result {
-	var errs []Error
-	eachWord(plainText, func(start, end int) {
-		word := plainText[start:end]
-		if !utf8.ValidString(word) || l.known(word) {
-			return
-		}
-		errs = append(errs, Error{
-			Start:   start,
-			End:     end,
-			Word:    word,
-			Message: "Возможная опечатка",
-		})
+func (l *TextLinter) Check(doc *document.Document, opts Options) Result {
+	calllog.Call("TextLinter.Check(doc *document.Document, opts Options)")
+
+	return checkDocument(doc, func(word string) bool {
+		return utf8.ValidString(word) && !l.known(word)
 	})
-	return Result{Errors: errs, Success: true}
 }
 
 func (l *TextLinter) known(word string) bool {
@@ -65,6 +59,8 @@ func (l *TextLinter) known(word string) bool {
 }
 
 func (l *TextLinter) Suggest(word string, max int) []string {
+	calllog.Call("TextLinter.Suggest(word string, max int)")
+
 	if max <= 0 {
 		max = defaultMaxSuggestions
 	}

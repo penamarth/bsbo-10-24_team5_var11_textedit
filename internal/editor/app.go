@@ -5,17 +5,18 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"time"
 
+	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/calllog"
+	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/document"
 	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/lint"
 	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/preview"
 )
 
 type AppContext struct {
-	document      *Document
+	document      *document.Document
 	renderer      *Renderer
-	files         *FileSystemAPI
+	files         *document.FileSystemAPI
 	linter        lint.Linter
 	formatters    map[string]Formatter
 	lintOpts      lint.Options
@@ -24,17 +25,16 @@ type AppContext struct {
 	currentError  int
 	compiler      preview.Compiler
 	previewOpen   bool
-	previewMu     sync.Mutex
 	previewTimer  *time.Timer
 	previewCancel context.CancelFunc
 
 	language        languageSession
-	languageDoc     *Document
+	languageDoc     *document.Document
 	languagePath    string
 	inputGeneration uint64
 }
 
-func NewAppContext(files *FileSystemAPI, renderer *Renderer, linter lint.Linter, compiler preview.Compiler) *AppContext {
+func NewAppContext(files *document.FileSystemAPI, renderer *Renderer, linter lint.Linter, compiler preview.Compiler) *AppContext {
 	a := &AppContext{
 		files:    files,
 		renderer: renderer,
@@ -47,7 +47,7 @@ func NewAppContext(files *FileSystemAPI, renderer *Renderer, linter lint.Linter,
 		currentError: -1,
 		compiler:     compiler,
 	}
-	a.document = NewDocument(files)
+	a.document = document.New(files)
 	a.bindInput()
 	a.refresh(true)
 	return a
@@ -56,22 +56,11 @@ func NewAppContext(files *FileSystemAPI, renderer *Renderer, linter lint.Linter,
 func (a *AppContext) refresh(replace bool) {
 	a.inputGeneration++
 	a.syncLSP()
-	a.renderer.Render(a.document.Text(), a.document.Path(), a.document.Modified(), replace)
+	a.renderer.Render(a.document, replace)
 }
 
 func (a *AppContext) syncDiagnostics() {
-	diagnostics := a.document.Diagnostics()
-	views := make([]ErrorView, len(diagnostics))
-	for i, d := range diagnostics {
-		views[i] = ErrorView{
-			Word:    d.Word,
-			Message: d.Message,
-			Start:   d.Start,
-			End:     d.End,
-			Skipped: d.Skipped,
-		}
-	}
-	a.renderer.ShowDiagnostics(views)
+	a.renderer.ShowDiagnostics(a.document)
 }
 
 func (a *AppContext) SetText(text string) {
@@ -80,13 +69,13 @@ func (a *AppContext) SetText(text string) {
 	a.currentError = -1
 	a.syncDiagnostics()
 	a.refresh(false)
-	a.schedulePreview()
+	a.schedulePreview(previewDebounceDelay)
 }
 
 func (a *AppContext) OpenInitial(path string) { a.open(path) }
 
 func (a *AppContext) open(path string) {
-	d := NewDocument(a.files)
+	d := document.New(a.files)
 	if err := d.Open(path); err != nil {
 		a.message(err.Error())
 		return
@@ -96,31 +85,43 @@ func (a *AppContext) open(path string) {
 	a.currentError = -1
 	a.syncDiagnostics()
 	a.refresh(true)
-	a.schedulePreview()
+	a.schedulePreview(previewDebounceDelay)
 }
 
 func (a *AppContext) New() {
+	calllog.Call("AppContext.New()")
+
 	a.guard(func() {
-		a.document = NewDocument(a.files)
+		a.document = document.New(a.files)
 		a.suggCache = nil
 		a.currentError = -1
 		a.syncDiagnostics()
 		a.refresh(true)
-		a.schedulePreview()
+		a.schedulePreview(previewDebounceDelay)
 	})
 }
 
 func (a *AppContext) Open() {
+	calllog.Call("AppContext.Open()")
+
 	a.askPath("Открыть файл", "", func(path string) {
 		a.guard(func() { a.open(path) })
 	})
 }
 
-func (a *AppContext) Save()   { a.save(false, func() {}) }
-func (a *AppContext) SaveAs() { a.save(true, func() {}) }
-func (a *AppContext) Quit()   { a.guard(a.renderer.Stop) }
+func (a *AppContext) Save() {
+	calllog.Call("AppContext.Save()")
+	a.save(false, func() {})
+}
+func (a *AppContext) SaveAs() {
+	calllog.Call("AppContext.SaveAs()")
+	a.save(true, func() {})
+}
+func (a *AppContext) Quit() { a.guard(a.renderer.Stop) }
 
 func (a *AppContext) Format() {
+	calllog.Call("AppContext.Format()")
+
 	extension := ".txt"
 	if path := a.document.Path(); path != "" {
 		extension = strings.ToLower(filepath.Ext(path))
@@ -157,11 +158,15 @@ func (a *AppContext) guard(continuation func()) {
 
 func (a *AppContext) save(as bool, continuation func()) {
 	write := func(path string) {
+		previousPath := a.document.Path()
 		if err := a.document.Save(path); err != nil {
 			a.message(err.Error())
 			return
 		}
 		a.refresh(false)
+		if a.document.Path() != previousPath {
+			a.schedulePreview(previewDebounceDelay)
+		}
 		continuation()
 	}
 	if !as && a.document.Path() != "" {
@@ -192,6 +197,8 @@ func (a *AppContext) save(as bool, continuation func()) {
 }
 
 func (a *AppContext) Lint() {
+	calllog.Call("AppContext.Lint()")
+
 	if err := a.runLint(); err != nil {
 		a.message(err.Error())
 		return
@@ -239,6 +246,8 @@ func (a *AppContext) focusError(i int) {
 }
 
 func (a *AppContext) FixError() {
+	calllog.Call("AppContext.FixError()")
+
 	diagnostics := a.document.Diagnostics()
 	if len(diagnostics) == 0 {
 		return
@@ -287,6 +296,7 @@ func (a *AppContext) applyFix(index int, replacement string) {
 	a.currentError = -1
 	err := a.runLint()
 	a.refresh(true)
+	a.schedulePreview(previewDebounceDelay)
 	if err != nil {
 		a.message(err.Error())
 		a.syncDiagnostics()

@@ -1,16 +1,19 @@
-package editor
+package document
 
 import (
 	"unicode"
 	"unicode/utf8"
 )
 
-type plainText struct {
+// PlainText contains spellcheckable text and a byte mapping to its source.
+type PlainText struct {
 	text    string
 	offsets []int
 }
 
-func extractPlainText(src string) plainText {
+func (p PlainText) Text() string { return p.text }
+
+func extractPlainText(src string) PlainText {
 	var (
 		buf     []byte
 		offsets []int
@@ -133,7 +136,7 @@ func extractPlainText(src string) plainText {
 		keep(c, i)
 		i++
 	}
-	return plainText{text: string(buf), offsets: offsets}
+	return PlainText{text: string(buf), offsets: offsets}
 }
 
 func skipBalanced(src string, i int, open, close byte) int {
@@ -163,7 +166,8 @@ func indexFrom(s, sub string, from int) int {
 	return -1
 }
 
-func (p plainText) mapRange(start, end int) (int, int) {
+// MapRange translates a half-open byte range to the document source.
+func (p PlainText) MapRange(start, end int) (int, int) {
 	if start < 0 {
 		start = 0
 	}

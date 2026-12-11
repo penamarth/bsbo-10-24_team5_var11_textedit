@@ -5,12 +5,14 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/calllog"
+	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/document"
 	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/lsp"
 )
 
 type languageSession interface {
-	Update(string)
-	Request(string, int, lsp.Method, func(lsp.Result, error))
+	Update(*document.Document)
+	Request(*document.Document, int, lsp.Method, func(lsp.Result, error))
 	Close() <-chan struct{}
 }
 
@@ -24,7 +26,7 @@ func (a *AppContext) syncLSP() {
 		a.closeLSP()
 		return
 	}
-	a.language.Update(a.document.Text())
+	a.language.Update(a.document.Snapshot())
 }
 
 func (a *AppContext) closeLSP() <-chan struct{} {
@@ -35,6 +37,8 @@ func (a *AppContext) closeLSP() <-chan struct{} {
 }
 
 func (a *AppContext) requestLSP(method lsp.Method) {
+	calllog.Call("AppContext.requestLSP(method lsp.Method)")
+
 	path := a.document.Path()
 	if path != "" && !strings.EqualFold(filepath.Ext(path), ".typ") {
 		a.renderer.status.SetText("Подсказки Typst доступны для файлов .typ и новых документов")
@@ -59,22 +63,22 @@ func (a *AppContext) requestLSP(method lsp.Method) {
 		a.languageDoc = a.document
 	}
 	server, generation := a.language, a.inputGeneration
-	source := a.document.Text()
+	snapshot := a.document.Snapshot()
 	valid := func() bool {
 		return a.language == server && a.inputGeneration == generation &&
-			a.document.Text() == source && a.renderer.CursorPos() == pos
+			a.document.Text() == snapshot.Text() && a.renderer.CursorPos() == pos
 	}
 	a.renderer.status.SetText("Запрос к Tinymist…")
-	server.Request(source, pos, method, func(result lsp.Result, err error) {
+	server.Request(snapshot, pos, method, func(result lsp.Result, err error) {
 		a.renderer.QueueUpdateDraw(func() {
 			if valid() && !a.dialog {
-				a.showLanguageResult(method, result, err, source, valid)
+				a.showLanguageResult(method, result, err, snapshot, valid)
 			}
 		})
 	})
 }
 
-func (a *AppContext) showLanguageResult(method lsp.Method, result lsp.Result, err error, source string, valid func() bool) {
+func (a *AppContext) showLanguageResult(method lsp.Method, result lsp.Result, err error, snapshot *document.Document, valid func() bool) {
 	a.renderer.refreshStatus()
 	if err != nil {
 		a.renderer.status.SetText("Поддержка Typst недоступна: " + err.Error())
@@ -98,7 +102,7 @@ func (a *AppContext) showLanguageResult(method lsp.Method, result lsp.Result, er
 		if !valid() {
 			return
 		}
-		start, end, text, caret := result.Items[index].Replacement(source)
+		start, end, text, caret := result.Items[index].Replacement(snapshot)
 		a.renderer.replaceRangeWithUndo(start, end, text)
 		a.renderer.area.Select(caret, caret)
 	}))

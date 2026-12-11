@@ -1,6 +1,10 @@
 package editor
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/document"
+)
 
 func TestTextFormatterTrimsOnlyLineEndings(t *testing.T) {
 	var formatter Formatter = TextFormatter{}
@@ -15,7 +19,7 @@ func TestTextFormatterTrimsOnlyLineEndings(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			doc := NewDocument(nil)
+			doc := document.New(nil)
 			doc.SetText(tc.input)
 			got, err := formatter.Format(doc)
 			if err != nil || got != tc.want {

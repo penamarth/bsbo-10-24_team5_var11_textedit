@@ -1,82 +1,55 @@
 @startuml
-actor Пользователь
-participant AppContext
-participant Document
-participant "Compiler\n(TypstCLIAdapter)" as Adapter
-participant "TypstCLI\n<<external>>" as CLI
+title Предварительный просмотр Typst
+actor "Пользователь" as User
+participant AppContext as App
+participant Document as Doc
+participant "Таймер / фоновая задача" as Worker
+participant "compiler : Compiler" as Compiler
+participant "Typst CLI" as CLI <<Внешний процесс>>
 participant Renderer
 
-== Открытие панели превью (F12) ==
-
-Пользователь -> AppContext : F12 — TogglePreview()
-activate AppContext
-AppContext -> AppContext : previewOpen = true
-AppContext -> Renderer : OpenPreview()
-activate Renderer
-Renderer -> Renderer : Добавить правую колонку preview в root Flex\nПоказать «Компиляция...»
-deactivate Renderer
-AppContext -> AppContext : triggerPreviewCompile()
-ref over AppContext, Renderer : Асинхронная компиляция и отрисовка
-deactivate AppContext
-
-== Автообновление при редактировании (Debounce 700 мс) ==
-
-Пользователь -> Renderer : Изменить текст в TextArea
-Renderer -> AppContext : textChanged() -> SetText(text)
-activate AppContext
-AppContext -> Document : SetText(text)
-AppContext -> AppContext : schedulePreview()
-note right of AppContext : Перезапуск таймера time.AfterFunc (700 мс)\nпод защитой previewMu
-deactivate AppContext
-
-... Через 700 мс бездействия ...
-
-== Асинхронная компиляция и отрисовка ==
-
-AppContext -> AppContext : triggerPreviewCompile()
-activate AppContext
-AppContext -> Document : Text()
-Document --> AppContext : актуальный текст из памяти
-AppContext -> AppContext : Отменить прошлый context.CancelFunc\nЗапустить горутину компиляции
-
-AppContext -> Adapter : Compile(ctx, text)
-activate Adapter
-Adapter -> CLI : exec.CommandContext("typst compile --format html --features html - -")\nпередать text в stdin
-activate CLI
-CLI --> Adapter : HTML-разметка (stdout) или текст ошибки (stderr)
-deactivate CLI
-
-alt Успешная компиляция
-    Adapter -> Adapter : htmlToTviewPage() — перевод HTML\nв читаемый текст с тегами оформления tview
-    Adapter --> AppContext : Result{Success: true, Content}, nil
-else Ошибка синтаксиса Typst (ExitError)
-    Adapter --> AppContext : Result{Success: false, ErrorMessage}, nil
-else CLI недоступен / системный сбой
-    Adapter --> AppContext : Result{}, err
+== Открытие и обновление панели ==
+alt Открытие панели
+    User -> App : F12 — TogglePreview()
+    App -> Renderer : OpenPreview()
+    App -> App : schedulePreview(0)
+else Редактирование
+    User -> Renderer : Изменить текст
+    Renderer -> App : textChanged()
+    App -> Doc : SetText(text)
+    App -> App : schedulePreview(700 мс)
 end
-deactivate Adapter
-
-AppContext -> Renderer : QueueUpdateDraw(func)
-activate Renderer
-alt Success == true
-    Renderer -> Renderer : ShowPreview(Content)\nОбновить tview.TextView
-else Success == false или err != nil
-    Renderer -> Renderer : ShowPreviewError(errText)\nВывести ошибку красным цветом
+App -> App : остановить предыдущий таймер\nи отменить предыдущую компиляцию
+alt Компилятор доступен
+    App -> Doc : Snapshot()
+    Doc --> App : снимок Document
+    App -> Worker : time.AfterFunc(delay, callback)\nпередать снимок и контекст отмены
+else Компилятор не настроен
+    App -> Renderer : ShowPreviewError(message)
 end
-Renderer --> Пользователь : Отрисовать обновлённый экран терминала
-deactivate Renderer
-deactivate AppContext
 
-== Закрытие панели превью (повторное F12) ==
+== Фоновая компиляция и отрисовка ==
+opt Контекст активен
+    Worker -> Compiler : Compile(ctx, snapshot)
+    Compiler -> Doc : snapshot.Text()
+    Doc --> Compiler : исходник на момент снимка
+    Compiler -> CLI : typst compile --format html --features html - -\nисходник через stdin
+    CLI --> Compiler : HTML или ошибка компиляции
+    Compiler --> Worker : preview.Result или системная ошибка
+    opt Компиляция не отменена
+        Worker -> Renderer : QueueUpdateDraw(callback)
+        opt Контекст всё ещё активен при отрисовке
+            alt Успешная компиляция
+                Renderer -> Renderer : ShowPreview(result.Content)
+            else Ошибка
+                Renderer -> Renderer : ShowPreviewError(message)
+            end
+        end
+    end
+end
 
-Пользователь -> AppContext : F12 — TogglePreview()
-activate AppContext
-AppContext -> AppContext : ClosePreview()\npreviewOpen = false; остановить таймер; отменить ctx
-AppContext -> Renderer : ClosePreview()
-activate Renderer
-Renderer -> Renderer : Удалить preview из root Flex и очистить буфер
-deactivate Renderer
-Renderer --> Пользователь : Вернуть редактор на весь экран
-deactivate AppContext
-
+== Закрытие панели ==
+User -> App : F12 — TogglePreview()
+App -> App : ClosePreview()\nостановить таймер и отменить компиляцию
+App -> Renderer : ClosePreview()
 @enduml

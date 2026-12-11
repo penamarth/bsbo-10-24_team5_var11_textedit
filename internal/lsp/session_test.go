@@ -7,16 +7,18 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/document"
 )
 
-func request(t *testing.T, s *Session, source string, cursor int, method Method) (Result, error) {
+func request(t *testing.T, s *Session, doc *document.Document, cursor int, method Method) (Result, error) {
 	t.Helper()
 	type answer struct {
 		result Result
 		err    error
 	}
 	replies := make(chan answer, 1)
-	s.Request(source, cursor, method, func(r Result, err error) { replies <- answer{r, err} })
+	s.Request(doc, cursor, method, func(r Result, err error) { replies <- answer{r, err} })
 	select {
 	case reply := <-replies:
 		return reply.result, reply.err
@@ -31,7 +33,7 @@ func TestMissingTinymist(t *testing.T) {
 	session := NewSession(filepath.Join(t.TempDir(), "doc.typ"))
 	defer session.Close()
 	for range 2 {
-		if _, err := request(t, session, "#", 1, Complete); err == nil {
+		if _, err := request(t, session, documentWithText("#"), 1, Complete); err == nil {
 			t.Fatal("expected a launch error")
 		}
 	}
@@ -51,14 +53,15 @@ func TestTinymist(t *testing.T) {
 		}
 	}()
 	source := "Привет 🌍\r\n🌱 #hea"
-	result, err := request(t, session, source, len(source), Complete)
+	snapshot := documentWithText(source)
+	result, err := request(t, session, snapshot, len(source), Complete)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var completed string
 	for _, c := range result.Items {
 		if c.Label == "heading" {
-			start, end, text, cursor := c.Replacement(source)
+			start, end, text, cursor := c.Replacement(snapshot)
 			completed = source[:start] + text + source[end:]
 			if completed != "Привет 🌍\r\n🌱 #heading()" || cursor != len(completed)-1 {
 				t.Fatalf("completion: %q at %d", completed, cursor)
@@ -70,8 +73,9 @@ func TestTinymist(t *testing.T) {
 		t.Fatalf("no heading in %+v", result.Items)
 	}
 	// The second query needs both the CRLF buffer and a previously unsaved edit.
-	session.Update(completed)
-	result, err = request(t, session, completed, strings.Index(completed, "heading")+2, Hover)
+	snapshot = documentWithText(completed)
+	session.Update(snapshot)
+	result, err = request(t, session, snapshot, strings.Index(completed, "heading")+2, Hover)
 	if err != nil || strings.TrimSpace(result.Hint) == "" {
 		t.Fatalf("hover: %q, %v", result.Hint, err)
 	}

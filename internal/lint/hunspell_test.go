@@ -24,7 +24,7 @@ func testHunspell(t *testing.T) *HunspellLinter {
 func TestHunspellRecognizesInflectedForms(t *testing.T) {
 	l := testHunspell(t)
 
-	res := l.Check("Документа работает текста проверяет", Options{})
+	res := l.Check(documentWithText("Документа работает текста проверяет"), Options{})
 	for _, e := range res.Errors {
 		if e.Word == "работает" || e.Word == "текста" || e.Word == "проверяет" || e.Word == "Документа" {
 			t.Fatalf("inflected form flagged: %s", e.Word)
@@ -34,8 +34,8 @@ func TestHunspellRecognizesInflectedForms(t *testing.T) {
 
 func TestHunspellReportsMisspellingsWithOffsets(t *testing.T) {
 	l := testHunspell(t)
-	text := "Это програму работает"
-	res := l.Check(text, Options{})
+	text := "#set text(lang: \"ru\")\r\nЭто *програму* $левыйтокен$ работает"
+	res := l.Check(documentWithText(text), Options{})
 	if !res.Success || len(res.Errors) != 1 {
 		t.Fatalf("expected 1 error, got %+v", res)
 	}
@@ -57,7 +57,7 @@ func TestHunspellReportsMisspellingsWithOffsets(t *testing.T) {
 
 func TestHunspellSkipsNonCyrillic(t *testing.T) {
 	l := testHunspell(t)
-	res := l.Check("typst http qwerty 12345", Options{})
+	res := l.Check(documentWithText("typst http qwerty 12345"), Options{})
 	if len(res.Errors) != 0 {
 		t.Fatalf("latin tokens flagged: %+v", res.Errors)
 	}

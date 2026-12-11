@@ -5,25 +5,23 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/document"
 	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/lint"
 )
 
-// runLint applies only successful results, using the same source snapshot for
-// checking and translating positions. It does not update the terminal UI.
+// runLint stores successful results in the document. UI updates belong to the caller.
 func (a *AppContext) runLint() error {
 	if a.linter == nil {
 		return errors.New("средство проверки правописания недоступно")
 	}
-	plain := a.document.PlainText()
-	res := a.linter.Check(plain.text, a.lintOpts)
+	res := a.linter.Check(a.document, a.lintOpts)
 	if !res.Success {
 		return errors.New(res.ErrorMessage)
 	}
-	diagnostics := make([]Diagnostic, len(res.Errors))
+	diagnostics := make([]document.Diagnostic, len(res.Errors))
 	for i, e := range res.Errors {
-		start, end := plain.mapRange(e.Start, e.End)
-		diagnostics[i] = Diagnostic{
-			Start: start, End: end, Word: e.Word,
+		diagnostics[i] = document.Diagnostic{
+			Start: e.Start, End: e.End, Word: e.Word,
 			Message: e.Message, Suggestions: e.Suggestions,
 		}
 	}

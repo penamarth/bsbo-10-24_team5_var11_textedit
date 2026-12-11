@@ -3,7 +3,15 @@ package lsp
 import (
 	"encoding/json"
 	"testing"
+
+	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/document"
 )
+
+func documentWithText(text string) *document.Document {
+	doc := document.New(nil)
+	doc.SetText(text)
+	return doc
+}
 
 func TestLSPPositions(t *testing.T) {
 	text := "и😀\r\n\rX\n"
@@ -28,7 +36,7 @@ func TestCompletionEdits(t *testing.T) {
 	if err != nil || len(items) != 1 {
 		t.Fatalf("items = %+v, %v", items, err)
 	}
-	start, end, text, cursor := items[0].Replacement(source)
+	start, end, text, cursor := items[0].Replacement(documentWithText(source))
 	if got := source[:start] + text + source[end:]; got != "// import\n😀\r\n#func(arg)" || cursor != len("// import\n😀\r\n#func(") {
 		t.Fatalf("replacement %q, cursor %d", got, cursor)
 	}
@@ -40,7 +48,7 @@ func TestCompletionFallback(t *testing.T) {
 		if err != nil || len(items) != 1 {
 			t.Fatalf("items %v, %v", items, err)
 		}
-		start, end, text, _ := items[0].Replacement("#na")
+		start, end, text, _ := items[0].Replacement(documentWithText("#na"))
 		if start != 1 || end != 3 || text != "name" {
 			t.Fatal(start, end, text)
 		}

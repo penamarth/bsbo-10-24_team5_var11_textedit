@@ -37,7 +37,7 @@ func (a *AppContext) handleInput(event *tcell.EventKey) *tcell.EventKey {
 		}
 		return event
 	}
-	if event.Key() == tcell.KeyEnter && a.renderer.app.GetFocus() == a.renderer.area && a.document.newline == "\r\n" {
+	if event.Key() == tcell.KeyEnter && a.renderer.app.GetFocus() == a.renderer.area && a.document.Newline() == "\r\n" {
 		a.renderer.replaceSelectionWithUndo("\r\n")
 		return nil
 	}
@@ -137,6 +137,7 @@ func (a *AppContext) showErrorList() {
 
 func (a *AppContext) Run() error {
 	err := a.renderer.Run()
+	a.cancelPreviewCompile()
 	if a.language != nil {
 		<-a.closeLSP()
 	}

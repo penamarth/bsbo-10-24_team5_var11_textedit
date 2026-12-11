@@ -6,30 +6,41 @@ participant AppContext
 participant Document
 participant "lsp.Session" as Session
 participant "lsp.client" as Client
+participant "lsp.Completion" as Completion
 participant "Tinymist\n<<внешний процесс>>" as Server
 
 == Команда в редакторе ==
 User -> Renderer : Ctrl+N / Ctrl+Space (дополнение)\nCtrl+R / F11 (справка)
 Renderer -> AppContext : handleInput(event)
-AppContext -> Document : Path(), Text()
+AppContext -> Document : Path()
 AppContext -> Renderer : Позиция курсора, строка состояния
-AppContext ->> Session : Request(снимок, позиция, операция, обработчик)
+opt Создаётся сеанс
+    AppContext -> Session : NewSession(path)
+end
+AppContext -> Document : Snapshot()
+Document --> AppContext : снимок Document
+AppContext -> Session : Request(snapshot, offset, method, reply)
 
 == Фоновая синхронизация ==
 alt Первое обращение к серверу для этого документа
     Session -> Client : startClient(path)
+end
+Session -> Client : query(ctx, work{doc: snapshot})
+Client -> Document : snapshot.Text()
+alt Первичная синхронизация
     Client -> Server : initialize
     Server --> Client : Возможности сервера
     Client -> Server : initialized, textDocument/didOpen(текст, версия 1)
 else Изменился текст буфера
-    Client -> Server : textDocument/didChange(снимок, следующая версия)
+    Client -> Server : textDocument/didChange(текст, следующая версия)
 end
 Client -> Server : textDocument/completion или textDocument/hover\nURI, строка и столбец UTF-16
 opt Пользователь продолжает печатать, пока сервер обрабатывает запрос
     User -> Renderer : Ввести текст
     Renderer -> AppContext : textChanged()
     AppContext -> Document : SetText(text)
-    AppContext ->> Session : Update(новый снимок)
+    AppContext -> Document : Snapshot()
+    AppContext -> Session : Update(новый снимок Document)
 end
 Server --> Client : Варианты, описание символа или ошибка
 Client --> Session : Результат или ошибка
@@ -49,10 +60,15 @@ else Есть дополнения
     alt Подтверждение
         User -> Renderer : Стрелки, Enter
         Renderer -> AppContext : Номер выбранного варианта
-        AppContext -> Renderer : Проверить актуальность, replaceRangeWithUndo(...)
+        AppContext -> AppContext : проверить актуальность
+        AppContext -> Completion : Replacement(snapshot)
+        Completion -> Document : snapshot.Text()
+        Completion --> AppContext : байтовый диапазон, замена, курсор
+        AppContext -> Renderer : replaceRangeWithUndo(...)
         Renderer -> AppContext : textChanged()
         AppContext -> Document : SetText(изменённый текст)
-        AppContext ->> Session : Update(новый снимок)
+        AppContext -> Document : Snapshot()
+        AppContext -> Session : Update(новый снимок Document)
         Session -> Client : Синхронизировать актуальную версию
         Client -> Server : textDocument/didChange
     else Отмена

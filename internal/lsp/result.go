@@ -10,6 +10,9 @@ import (
 	"unicode"
 	"unicode/utf16"
 	"unicode/utf8"
+
+	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/calllog"
+	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/document"
 )
 
 type Position struct {
@@ -84,7 +87,10 @@ type Completion struct {
 }
 
 // Replacement combines the server's edits into one undoable TextArea edit.
-func (c Completion) Replacement(source string) (start, end int, text string, cursor int) {
+func (c Completion) Replacement(snapshot *document.Document) (start, end int, text string, cursor int) {
+	calllog.Call("Completion.Replacement(snapshot *document.Document)")
+
+	source := snapshot.Text()
 	start = c.edits[0].start
 	end = start
 	var b strings.Builder

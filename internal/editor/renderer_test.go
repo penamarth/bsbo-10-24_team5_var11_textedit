@@ -8,6 +8,8 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
+
+	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/document"
 )
 
 func terminal(t *testing.T) (*AppContext, *Renderer, func(tcell.Key, rune)) {
@@ -17,7 +19,7 @@ func terminal(t *testing.T) (*AppContext, *Renderer, func(tcell.Key, rune)) {
 	r.app.SetScreen(screen)
 	screen.SetSize(100, 30)
 	t.Cleanup(screen.Fini)
-	a := NewAppContext(NewFileSystemAPI(), r, nil, nil)
+	a := NewAppContext(document.NewFileSystemAPI(), r, nil, nil)
 	r.app.SetFocus(r.area)
 	draw := func() { r.pages.SetRect(0, 0, 100, 30); r.pages.Draw(screen); screen.Show() }
 	draw()

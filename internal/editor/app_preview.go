@@ -3,23 +3,33 @@ package editor
 import (
 	"context"
 	"time"
+
+	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/calllog"
 )
 
 const previewDebounceDelay = 700 * time.Millisecond
 
 func (a *AppContext) TogglePreview() {
+	calllog.Call("AppContext.TogglePreview()")
+
 	if a.previewOpen {
 		a.ClosePreview()
 		return
 	}
 	a.previewOpen = true
 	a.renderer.OpenPreview()
-	a.triggerPreviewCompile()
+	a.schedulePreview(0)
 }
 
 func (a *AppContext) ClosePreview() {
+	calllog.Call("AppContext.ClosePreview()")
+
 	a.previewOpen = false
-	a.previewMu.Lock()
+	a.cancelPreviewCompile()
+	a.renderer.ClosePreview()
+}
+
+func (a *AppContext) cancelPreviewCompile() {
 	if a.previewTimer != nil {
 		a.previewTimer.Stop()
 		a.previewTimer = nil
@@ -28,64 +38,44 @@ func (a *AppContext) ClosePreview() {
 		a.previewCancel()
 		a.previewCancel = nil
 	}
-	a.previewMu.Unlock()
-	a.renderer.ClosePreview()
 }
 
-func (a *AppContext) schedulePreview() {
+func (a *AppContext) schedulePreview(delay time.Duration) {
 	if !a.previewOpen {
 		return
 	}
-	a.previewMu.Lock()
-	defer a.previewMu.Unlock()
-
-	if a.previewTimer != nil {
-		a.previewTimer.Stop()
-	}
-	a.previewTimer = time.AfterFunc(previewDebounceDelay, a.triggerPreviewCompile)
-}
-
-func (a *AppContext) triggerPreviewCompile() {
-	if !a.previewOpen {
-		return
-	}
-	if a.compiler == nil {
-		a.renderer.QueueUpdateDraw(func() {
-			if a.previewOpen {
-				a.renderer.ShowPreviewError("Компилятор Typst не настроен")
-			}
-		})
+	a.cancelPreviewCompile()
+	compiler, renderer := a.compiler, a.renderer
+	if compiler == nil {
+		renderer.ShowPreviewError("Компилятор Typst не настроен")
 		return
 	}
 
-	text := a.document.Text()
-
-	a.previewMu.Lock()
-	if a.previewCancel != nil {
-		a.previewCancel()
-	}
+	// Capture editor state before the timer hands work to a background goroutine.
+	snapshot := a.document.Snapshot()
 	ctx, cancel := context.WithCancel(context.Background())
 	a.previewCancel = cancel
-	a.previewMu.Unlock()
-
-	go func(src string) {
-		res, err := a.compiler.Compile(ctx, src)
+	a.previewTimer = time.AfterFunc(delay, func() {
 		if ctx.Err() != nil {
-			return // Компиляция отменена новым вводом или закрытием панели
+			return
 		}
-		a.renderer.QueueUpdateDraw(func() {
-			if !a.previewOpen {
+		res, err := compiler.Compile(ctx, snapshot)
+		if ctx.Err() != nil {
+			return
+		}
+		renderer.QueueUpdateDraw(func() {
+			if ctx.Err() != nil {
 				return
 			}
 			if err != nil {
-				a.renderer.ShowPreviewError(err.Error())
+				renderer.ShowPreviewError(err.Error())
 				return
 			}
 			if !res.Success {
-				a.renderer.ShowPreviewError(res.ErrorMessage)
+				renderer.ShowPreviewError(res.ErrorMessage)
 				return
 			}
-			a.renderer.ShowPreview(res.Content)
+			renderer.ShowPreview(res.Content)
 		})
-	}(text)
+	})
 }

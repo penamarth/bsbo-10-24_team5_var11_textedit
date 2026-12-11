@@ -3,6 +3,9 @@ package lsp
 import (
 	"context"
 	"time"
+
+	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/calllog"
+	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/document"
 )
 
 type Method string
@@ -18,7 +21,7 @@ type Result struct {
 }
 
 type work struct {
-	text   string
+	doc    *document.Document
 	offset int
 	method Method
 	reply  func(Result, error)
@@ -40,9 +43,16 @@ func NewSession(path string) *Session {
 	return s
 }
 
-func (s *Session) Update(text string) { s.enqueue(work{text: text}) }
-func (s *Session) Request(text string, offset int, method Method, reply func(Result, error)) {
-	s.enqueue(work{text: text, offset: offset, method: method, reply: reply})
+// Update enqueues a document snapshot captured by the editor.
+func (s *Session) Update(snapshot *document.Document) {
+	s.enqueue(work{doc: snapshot})
+}
+
+// Request queries the server against the supplied document snapshot.
+func (s *Session) Request(snapshot *document.Document, offset int, method Method, reply func(Result, error)) {
+	calllog.Call("Session.Request(snapshot *document.Document, offset int, method Method, reply func(Result, error))")
+
+	s.enqueue(work{doc: snapshot, offset: offset, method: method, reply: reply})
 }
 
 func (s *Session) enqueue(q work) {
@@ -56,6 +66,8 @@ func (s *Session) enqueue(q work) {
 // Close cancels outstanding work. The returned channel closes after the
 // server process has been reaped.
 func (s *Session) Close() <-chan struct{} {
+	calllog.Call("Session.Close()")
+
 	s.cancel()
 	return s.done
 }
