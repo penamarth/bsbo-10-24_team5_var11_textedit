@@ -8,32 +8,25 @@ import (
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
 
+	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/document"
 	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/lsp"
 )
 
-type ErrorView struct {
-	Word    string
-	Message string
-	Start   int
-	End     int
-	Skipped bool
-}
-
 type Renderer struct {
-	app       *tview.Application
-	pages     *tview.Pages
-	area      *lintArea
-	status    *tview.TextView
-	editorCol *tview.Flex
-	preview   *tview.TextView
-	root      *tview.Flex
-	views     []ErrorView
-	errCount  int
-	state     string
-	path      string
-	modified  bool
-	updating  bool
-	syncUI    bool
+	app         *tview.Application
+	pages       *tview.Pages
+	area        *lintArea
+	status      *tview.TextView
+	editorCol   *tview.Flex
+	preview     *tview.TextView
+	root        *tview.Flex
+	diagnostics []document.Diagnostic
+	errCount    int
+	state       string
+	path        string
+	modified    bool
+	updating    bool
+	syncUI      bool
 }
 
 func NewRenderer() *Renderer {
@@ -57,10 +50,11 @@ func NewRenderer() *Renderer {
 	return r
 }
 
-func (r *Renderer) Render(text, path string, modified, replace bool) {
+func (r *Renderer) Render(doc *document.Document, replace bool) {
+	path, modified := doc.Path(), doc.Modified()
 	if replace {
 		r.updating = true
-		r.area.SetText(text, false)
+		r.area.SetText(doc.Text(), false)
 		r.updating = false
 	}
 	name := "Без имени"
@@ -111,11 +105,12 @@ func (r *Renderer) refreshStatus() {
 	r.status.SetText(line)
 }
 
-func (r *Renderer) ShowDiagnostics(views []ErrorView) {
-	r.views = views
-	r.errCount = len(views)
-	marks := make([][2]int, 0, len(views))
-	for _, v := range views {
+func (r *Renderer) ShowDiagnostics(doc *document.Document) {
+	diagnostics := doc.Diagnostics()
+	r.diagnostics = diagnostics
+	r.errCount = len(diagnostics)
+	marks := make([][2]int, 0, len(diagnostics))
+	for _, v := range diagnostics {
 		if !v.Skipped {
 			marks = append(marks, [2]int{v.Start, v.End})
 		}
@@ -194,7 +189,7 @@ func (r *Renderer) chooseFixAnchored(word string, suggestions []string, done fun
 
 func (r *Renderer) ShowErrorList(selected, changed func(int)) {
 	list := tview.NewList()
-	for i, v := range r.views {
+	for i, v := range r.diagnostics {
 		j, v := i, v
 		label := fmt.Sprintf("%d. %s — %s", i+1, v.Word, v.Message)
 		if v.Skipped {
@@ -205,7 +200,7 @@ func (r *Renderer) ShowErrorList(selected, changed func(int)) {
 	list.SetBorder(true).SetTitle(" Ошибки ")
 	list.SetChangedFunc(func(index int, _ string, _ string, _ rune) { changed(index) })
 
-	h := len(r.views) + 2
+	h := len(r.diagnostics) + 2
 	if h > 15 {
 		h = 15
 	}

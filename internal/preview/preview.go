@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/document"
 )
 
 type Result struct {
@@ -19,7 +21,7 @@ type Result struct {
 }
 
 type Compiler interface {
-	Compile(ctx context.Context, text string) (Result, error)
+	Compile(ctx context.Context, doc *document.Document) (Result, error)
 }
 
 type TypstCLIAdapter struct {
@@ -37,13 +39,13 @@ func NewTypstCLIAdapter(binPath string) *TypstCLIAdapter {
 	}
 }
 
-func (a *TypstCLIAdapter) Compile(ctx context.Context, text string) (Result, error) {
+func (a *TypstCLIAdapter) Compile(ctx context.Context, doc *document.Document) (Result, error) {
 	ctx, cancel := context.WithTimeout(ctx, a.timeout)
 	defer cancel()
 
 	// Компилируем документ через Typst CLI в HTML-представление (с вычислением всех скриптов и разметки)
 	cmd := exec.CommandContext(ctx, a.binPath, "compile", "--format", "html", "--features", "html", "-", "-")
-	cmd.Stdin = strings.NewReader(text)
+	cmd.Stdin = strings.NewReader(doc.Text())
 
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout

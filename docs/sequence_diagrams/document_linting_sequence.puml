@@ -5,11 +5,13 @@ actor "Пользователь" as User
 participant AppContext
 participant Document
 participant "linter : «interface» lint.Linter" as Linter
+participant "suggester : «interface» lint.Suggester" as Suggester
+participant Renderer
 
 note over Linter
-  Интерфейс (Check, Suggest).
-  Конкретная реализация — HunspellLinter
-  или TextLinter — подставляется в main()
+  Конкретный Linter выбирается в main().
+  HunspellLinter и TextLinter реализуют
+  оба интерфейса.
 end note
 
 User -> AppContext : F5 — Lint()
@@ -17,21 +19,26 @@ AppContext -> AppContext : runLint()
 alt linter == nil
     AppContext -> AppContext : вернуть ошибку недоступности
 else линтер доступен
-    AppContext -> Document : PlainText()
-    Document -> Document : extractPlainText(text)
-    Document --> AppContext : plainText(text, offsets)
-    AppContext -> Linter : Check(plain.text, lintOpts)
+    AppContext -> Linter : Check(document, lintOpts)
+    Linter -> Document : PlainText()
+    Document --> Linter : PlainText с картой смещений
+    Linter -> Linter : проверить слова и перевести позиции\nв байтовые диапазоны исходника через MapRange()
     Linter --> AppContext : lint.Result
     alt Success == false
         AppContext -> AppContext : вернуть errors.New(ErrorMessage)
     else Success == true
         loop Для каждого lint.Error
-            AppContext -> AppContext : plain.mapRange(Start, End)\nсоздать Diagnostic с позициями исходного текста
+            AppContext -> AppContext : создать Diagnostic
         end
         AppContext -> Document : SetDiagnostics(diagnostics)
         Document -> Document : копировать диагностики и Suggestions
         AppContext -> AppContext : suggCache = пустая map; вернуть nil
     end
+end
+
+opt Проверка успешна
+    AppContext -> Renderer : ShowDiagnostics(document)
+    Renderer -> Document : Diagnostics()
 end
 
 == Применение подсказки ==
@@ -44,12 +51,12 @@ opt Индекс выбранной ошибки действителен
         AppContext -> AppContext : использовать Diagnostic.Suggestions
     else Подсказки есть в кеше
         AppContext -> Document : SetSuggestions(index, cached)
-    else Линтер доступен
-        AppContext -> Linter : Suggest(word, lintOpts.MaxSuggestions)
-        Linter --> AppContext : suggestions
+    else Линтер реализует Suggester
+        AppContext -> Suggester : Suggest(word, lintOpts.MaxSuggestions)
+        Suggester --> AppContext : suggestions
         AppContext -> AppContext : сохранить подсказки в кеше
         AppContext -> Document : SetSuggestions(index, suggestions)
-    else Линтер недоступен
+    else Линтер не реализует Suggester
         AppContext -> AppContext : вернуть пустой список вариантов
     end
     AppContext -> User : Показать варианты исправления
@@ -64,13 +71,13 @@ opt Индекс выбранной ошибки действителен
             Document -> Document : SetText — заменить текст в диапазоне [Start, End)
             Document --> AppContext : nil
             AppContext -> AppContext : очистить кеш подсказок и сбросить currentError
-            ref over AppContext, Linter : runLint() для обновлённого текста
-            AppContext -> AppContext : refresh(true)
+            ref over AppContext, Linter : runLint() для обновлённого Document
+            AppContext -> Renderer : Render(document, true)
             alt Повторная проверка завершилась ошибкой
                 AppContext -> User : Показать сообщение об ошибке
-                AppContext -> AppContext : syncDiagnostics()
+                AppContext -> Renderer : ShowDiagnostics(document)
             else Проверка успешна
-                AppContext -> AppContext : syncDiagnostics()
+                AppContext -> Renderer : ShowDiagnostics(document)
                 alt Остались диагностики
                     AppContext -> AppContext : выделить ближайшую к месту замены ошибку
                 else Диагностик нет

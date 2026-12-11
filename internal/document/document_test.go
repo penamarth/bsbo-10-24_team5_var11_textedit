@@ -1,9 +1,10 @@
-package editor
+package document
 
 import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -14,7 +15,7 @@ func TestDocumentRoundTrip(t *testing.T) {
 			if err := os.WriteFile(path, []byte(original), 0640); err != nil {
 				t.Fatal(err)
 			}
-			d := NewDocument(NewFileSystemAPI())
+			d := New(NewFileSystemAPI())
 			if err := d.Open(path); err != nil {
 				t.Fatal(err)
 			}
@@ -54,7 +55,7 @@ func TestEditedEncodingAndSaveAs(t *testing.T) {
 	if err := os.WriteFile(path, []byte("\ufeffОдин\r\nДва"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	d := NewDocument(NewFileSystemAPI())
+	d := New(NewFileSystemAPI())
 	if err := d.Open(path); err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +82,7 @@ func TestApplyFixPreservesPastedLineEndings(t *testing.T) {
 	if err := os.WriteFile(path, []byte("one\r\ntwo"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	d := NewDocument(NewFileSystemAPI())
+	d := New(NewFileSystemAPI())
 	if err := d.Open(path); err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +101,7 @@ func TestApplyFixPreservesPastedLineEndings(t *testing.T) {
 }
 
 func TestFailuresPreserveDocument(t *testing.T) {
-	d := NewDocument(NewFileSystemAPI())
+	d := New(NewFileSystemAPI())
 	d.SetText("не терять")
 	dir := t.TempDir()
 	bad := filepath.Join(dir, "invalid")
@@ -126,7 +127,7 @@ func TestFailuresPreserveDocument(t *testing.T) {
 }
 
 func TestNewDocumentAndSymlinkSave(t *testing.T) {
-	d := NewDocument(NewFileSystemAPI())
+	d := New(NewFileSystemAPI())
 	if d.Text() != "" || d.Path() != "" || d.Modified() {
 		t.Fatal("invalid new document")
 	}
@@ -157,5 +158,33 @@ func TestNewDocumentAndSymlinkSave(t *testing.T) {
 	entries, _ := os.ReadDir(dir)
 	if len(entries) != 2 {
 		t.Fatal("temporary file leaked")
+	}
+}
+
+func TestSnapshotPreservesDocumentState(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "source.typ")
+	if err := os.WriteFile(path, []byte("\xef\xbb\xbfold\r\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	d := New(NewFileSystemAPI())
+	if err := d.Open(path); err != nil {
+		t.Fatal(err)
+	}
+	d.SetText("unsaved\r\n")
+	d.SetDiagnostics([]Diagnostic{{Word: "unsaved", Suggestions: []string{"saved"}}})
+	snapshot := d.Snapshot()
+	d.SkipError(0)
+	d.SetSuggestions(0, []string{"other"})
+	d.SetText("new")
+	if err := d.Save(filepath.Join(dir, "other.typ")); err != nil {
+		t.Fatal(err)
+	}
+
+	if snapshot.Text() != "unsaved\r\n" || snapshot.Path() != path || snapshot.Newline() != "\r\n" || !snapshot.Modified() {
+		t.Fatal("snapshot lost the document's text or file state")
+	}
+	if got := snapshot.Diagnostics(); len(got) != 1 || got[0].Skipped || !slices.Equal(got[0].Suggestions, []string{"saved"}) {
+		t.Fatalf("snapshot diagnostics changed: %+v", got)
 	}
 }

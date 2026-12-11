@@ -6,6 +6,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/client9/gospell"
+
+	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/document"
 )
 
 //go:embed hunspell/ru_RU.aff hunspell/ru_RU.dic
@@ -33,21 +35,10 @@ func NewHunspellLinter() (*HunspellLinter, error) {
 	return &HunspellLinter{spell: gs}, nil
 }
 
-func (l *HunspellLinter) Check(plainText string, opts Options) Result {
-	var errs []Error
-	eachWord(plainText, func(start, end int) {
-		word := plainText[start:end]
-		if !hasCyrillic(word) || l.spell.Spell(word) {
-			return
-		}
-		errs = append(errs, Error{
-			Start:   start,
-			End:     end,
-			Word:    word,
-			Message: "Возможная опечатка",
-		})
+func (l *HunspellLinter) Check(doc *document.Document, opts Options) Result {
+	return checkDocument(doc, func(word string) bool {
+		return hasCyrillic(word) && !l.spell.Spell(word)
 	})
-	return Result{Errors: errs, Success: true}
 }
 
 func (l *HunspellLinter) Suggest(word string, max int) []string {

@@ -7,9 +7,9 @@ participant FileSystemAPI
 participant Renderer
 
 == Инициализация ==
-AppContext -> Document : NewDocument()
+AppContext -> Document : document.New(files)
 AppContext -> AppContext : bindInput()
-AppContext -> Renderer : Render — показать пустой документ
+AppContext -> Renderer : Render(document, true)
 
 == Открытие и создание ==
 alt F3 — открыть
@@ -21,23 +21,26 @@ else F4 — создать
 end
 ref over User, Renderer : Защита несохранённых изменений
 alt Пользователь выбрал открытие файла
-    AppContext -> Document : NewDocument(files)
+    AppContext -> Document : document.New(files)
     AppContext -> Document : Open(path)
-    Document -> FileSystemAPI : Read(path)
-    FileSystemAPI --> Document : данные файла
-    Document -> Document : проверить UTF-8; сохранить исходные переводы строк
-    Document --> AppContext : результат открытия
+    Document -> FileSystemAPI : Read(document, path)
+    FileSystemAPI -> FileSystemAPI : прочитать файл и проверить UTF-8
+    FileSystemAPI -> Document : записать исходник, путь, BOM и переводы строк
+    FileSystemAPI --> Document : nil
+    Document --> AppContext : nil
 else Пользователь выбрал создание
-    AppContext -> Document : NewDocument()
+    AppContext -> Document : document.New(files)
 end
 AppContext -> AppContext : Сделать новый экземпляр документа текущим
-AppContext -> Renderer : Показать текущий документ
+AppContext -> Renderer : ShowDiagnostics(document)
+AppContext -> Renderer : Render(document, true)
 
 == Редактирование ==
 User -> Renderer : Изменить текст
 Renderer -> AppContext : Событие изменения текста
 AppContext -> Document : SetText(text)
-AppContext -> Renderer : Обновить признак изменений
+AppContext -> Renderer : ShowDiagnostics(document)
+AppContext -> Renderer : Render(document, false)
 
 == Сохранение ==
 User -> AppContext : F2 — Save() / F6 — SaveAs()
@@ -54,12 +57,13 @@ opt «Сохранить как» или первое сохранение
     end
 end
 AppContext -> Document : Save(path)
-Document -> Document : подготовить буфер; сохранить BOM при необходимости
-Document -> FileSystemAPI : Write(path, data)
-FileSystemAPI --> Document : запись завершена
-Document -> Document : обновить path, savedText и original
+Document -> FileSystemAPI : Write(document, path)
+FileSystemAPI -> FileSystemAPI : восстановить BOM при необходимости\nзаписать файл атомарно
+FileSystemAPI -> Document : обновить path, savedText и original
+FileSystemAPI --> Document : nil
 Document --> AppContext : nil
-AppContext -> Renderer : Показать статус «Сохранён»
+AppContext -> Renderer : Render(document, false)
+Renderer -> Document : Path(), Modified()
 
 == Защита несохранённых изменений ==
 AppContext -> Document : Modified()

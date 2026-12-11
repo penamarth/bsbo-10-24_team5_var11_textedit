@@ -5,12 +5,14 @@ import (
 	"fmt"
 	"os/exec"
 	"strings"
+
+	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/document"
 )
 
 // TypstFormatter formats a complete Typst source using the typstyle executable.
 type TypstFormatter struct{}
 
-func (TypstFormatter) Format(doc *Document) (string, error) {
+func (TypstFormatter) Format(doc *document.Document) (string, error) {
 	cmd := exec.Command("typstyle", "--no-reorder-import-items", "--wrap-text=none")
 	cmd.Stdin = strings.NewReader(doc.Text())
 	var stderr bytes.Buffer

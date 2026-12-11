@@ -3,6 +3,7 @@ title Форматирование документа
 actor "Пользователь" as User
 participant AppContext as App
 participant Document as Doc
+participant Renderer
 participant "formatter : Formatter" as Formatter
 participant "Typstyle" as Typstyle <<внешний процесс>>
 
@@ -15,7 +16,7 @@ note left of App
   .typ → TypstFormatter
 end note
 alt Для расширения есть стратегия
-    App -> Formatter : Format(document)
+    App -> Formatter : Format(doc *Document)
     Formatter -> Doc : Text()
     Doc --> Formatter : текущий исходник
     note over Doc, Formatter
@@ -32,10 +33,12 @@ alt Для расширения есть стратегия
     else Текст не изменился
         note right of App : Буфер и история сохраняются.
     else Текст изменился
-        App -> App : применить замену с отменой
-        App -> App : SetText(formatted) при изменении поля ввода
+        App -> Renderer : replaceWithUndo(formatted)
+        Renderer -> App : textChanged()
         App -> Doc : SetText(formatted)
-        App --> User : показать текст и состояние
+        App -> Renderer : ShowDiagnostics(document)
+        App -> Renderer : Render(document, false)
+        Renderer --> User : показать текст и состояние
         note right of App
           Ctrl+Z возвращает предыдущее содержимое.
           Запись на диск — отдельная команда F2.

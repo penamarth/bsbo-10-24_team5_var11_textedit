@@ -9,6 +9,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
 
+	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/document"
 	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/lint"
 )
 
@@ -43,7 +44,7 @@ func terminalWithLinter(t *testing.T, linter lint.Linter) (*AppContext, *Rendere
 	r.app.SetScreen(screen)
 	screen.SetSize(100, 30)
 	t.Cleanup(screen.Fini)
-	a := NewAppContext(NewFileSystemAPI(), r, linter, nil)
+	a := NewAppContext(document.NewFileSystemAPI(), r, linter, nil)
 	r.app.SetFocus(r.area)
 	draw := func() { r.pages.SetRect(0, 0, 100, 30); r.pages.Draw(screen); screen.Show() }
 	draw()
@@ -64,7 +65,7 @@ func TestTerminalLintHighlightsAndFixes(t *testing.T) {
 	a, r, key := terminalWithLinter(t, lint.NewTextLinter(nil))
 	typeText(key, "програму")
 	key(tcell.KeyF5, 0)
-	if r.errCount != 1 || len(r.views) != 1 {
+	if r.errCount != 1 || len(r.diagnostics) != 1 {
 		t.Fatalf("diagnostics not shown: %d", r.errCount)
 	}
 	if sel, _, _ := r.area.GetSelection(); sel != "програму" {

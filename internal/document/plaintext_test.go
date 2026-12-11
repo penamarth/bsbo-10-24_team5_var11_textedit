@@ -1,4 +1,4 @@
-package editor
+package document
 
 import (
 	"strings"
@@ -61,7 +61,7 @@ func TestMapRangeTranslatesPositions(t *testing.T) {
 		t.Fatalf("plain text: %q != %q", p.text, want)
 	}
 
-	start, end := p.mapRange(len("Привет  "), len(p.text))
+	start, end := p.MapRange(len("Привет  "), len(p.text))
 	if src[start:end] != "мир" {
 		t.Fatalf("mapped range %d..%d = %q", start, end, src[start:end])
 	}

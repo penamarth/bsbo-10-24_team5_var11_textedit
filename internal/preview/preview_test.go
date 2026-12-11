@@ -5,14 +5,22 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+
+	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/document"
 )
+
+func documentWithText(text string) *document.Document {
+	doc := document.New(nil)
+	doc.SetText(text)
+	return doc
+}
 
 func TestTypstCLIAdapterRendersDocument(t *testing.T) {
 	path, err := exec.LookPath("typst")
 	if err != nil {
 		t.Skip("typst not in PATH")
 	}
-	result, err := NewTypstCLIAdapter(path).Compile(context.Background(), "= Проверка\n\n#(2 + 3)")
+	result, err := NewTypstCLIAdapter(path).Compile(context.Background(), documentWithText("= Проверка\n\n#(2 + 3)"))
 	if err != nil || !result.Success {
 		t.Fatalf("preview failed: %+v, %v", result, err)
 	}
@@ -31,7 +39,7 @@ func TestHtmlToTviewPageFormatsHeadingsAndText(t *testing.T) {
 
 func TestTypstCLIAdapterMissingBinaryReturnsError(t *testing.T) {
 	adapter := NewTypstCLIAdapter("nonexistent-typst-binary-12345")
-	_, err := adapter.Compile(context.Background(), "= Hello")
+	_, err := adapter.Compile(context.Background(), documentWithText("= Hello"))
 	if err == nil {
 		t.Fatal("expected system error when typst binary is missing")
 	}

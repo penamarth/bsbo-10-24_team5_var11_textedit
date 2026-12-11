@@ -1,47 +1,42 @@
 @startuml
+title Границы контекстов текстового редактора
 left to right direction
 hide empty members
 skinparam classAttributeIconSize 0
 
 rectangle "Редактирование документа" as Editing <<Ограниченный контекст>> {
   class AppContext <<Сервис приложения>>
-  class Renderer
-  class FileSystemAPI
-  class SyntaxHighlighter {
-    +highlight(text, format)
+  class Renderer {
+    +Render(doc *Document, replace bool)
+    +ShowDiagnostics(doc *Document)
   }
-  rectangle "Документ" <<Агрегат>> {
+  class FileSystemAPI <<Адаптер>> {
+    +Read(doc *Document, path string)
+    +Write(doc *Document, path string)
+  }
+  rectangle "Документ (internal/document)" <<Агрегат>> {
     class Document <<Корень агрегата>> {
       -path
       -text
       -savedText
       +SetText(text)
-      +ApplyFix(index, replacement)
-      +Modified()
+      +PlainText()
+      +Snapshot() : *Document
     }
-    class Diagnostic <<Объект-значение>> {
-      start, end
-      word, suggestions, skipped
-    }
+    class Diagnostic <<Объект-значение>>
     Document *-- Diagnostic
   }
-  AppContext --> Document
-  AppContext --> Renderer
-  AppContext --> FileSystemAPI
-  Renderer --> SyntaxHighlighter
+  AppContext --> Document : хранит
+  AppContext --> Renderer : активный Document
+  Document -right-> FileSystemAPI : Document и путь
 }
 
 rectangle "Проверка правописания" as Spelling <<Ограниченный контекст>> {
   interface Linter {
-    +Check(text, options)
-    +Suggest(word, limit)
+    +Check(doc *Document, opts Options)
   }
-  class TextLinter
-  class HunspellLinter
   class "lint.Result" as LintResult <<Объект-значение>>
-  TextLinter ..|> Linter
-  HunspellLinter ..|> Linter
-  Linter ..> LintResult
+  Linter ..> LintResult : позиции в исходнике
 }
 
 rectangle "Форматирование текста" as Formatting <<Ограниченный контекст>> {
@@ -55,31 +50,31 @@ rectangle "Форматирование текста" as Formatting <<Огран
 }
 
 rectangle "Поддержка языка Typst" as Language <<Ограниченный контекст>> {
-  class TypstLSP <<Адаптер>>
+  class "lsp.Session" as Session {
+    +Update(snapshot *Document)
+    +Request(snapshot *Document, offset, method, reply)
+  }
+  class "lsp.client" as Client <<Адаптер>>
+  Session --> Client : работа со снимком
 }
 
 rectangle "Предварительный просмотр Typst" as Preview <<Ограниченный контекст>> {
-  interface "preview.Compiler" as Compiler
+  interface "preview.Compiler" as Compiler {
+    +Compile(ctx, doc *Document)
+  }
   class TypstCLIAdapter <<Адаптер>>
-  class "preview.Result" as PreviewResult <<Объект-значение>>
   TypstCLIAdapter ..|> Compiler
-  Compiler ..> PreviewResult
 }
 
-class "Typst Language Server" as LanguageServer <<Внешняя система>>
-TypstLSP --> LanguageServer
-class "Typstyle" as Typstyle <<Внешний процесс>>
-TypstFormatter -right-> Typstyle
-class "Typst CLI" as TypstCLI <<Внешняя система>>
-TypstCLIAdapter --> TypstCLI
-AppContext --> Linter : Антикоррупционный слой
-AppContext --> Formatter : выбирает стратегию
-Formatter ..> Document : читает исходник
-AppContext --> TypstLSP : Односторонняя зависимость
-AppContext --> Compiler : Односторонняя зависимость
+class Tinymist <<Внешний процесс>>
+class Typstyle <<Внешний процесс>>
+class "Typst CLI" as TypstCLI <<Внешний процесс>>
+Client --> Tinymist : LSP
+TypstFormatter --> Typstyle : исходник
+TypstCLIAdapter --> TypstCLI : исходник
 
-SyntaxHighlighter -[hidden]-> TextLinter
-LintResult -[hidden]-> TypstCLIAdapter
-PreviewResult -[hidden]-> TextFormatter
-Formatter -[hidden]-> TypstLSP
+Editing --> Spelling : активный Document
+Editing --> Formatting : активный Document
+Editing --> Language : снимок Document
+Editing --> Preview : снимок Document
 @enduml

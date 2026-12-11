@@ -3,66 +3,99 @@ title Диаграмма классов текстового редактора
 hide empty members
 skinparam classAttributeIconSize 0
 
-class AppContext {
-  -formatters : map[string]Formatter
-  -previewOpen : bool
-  +New()
-  +Open()
-  +Save()
-  +SaveAs()
-  +Lint()
-  +FixError()
-  +Format()
-  -requestLSP(method)
-  -syncLSP()
-  +TogglePreview()
-  +ClosePreview()
+package "Редактор" {
+  class AppContext {
+    -document : *Document
+    -formatters : map[string]Formatter
+    +New()
+    +Open()
+    +Save()
+    +SaveAs()
+    +Lint()
+    +FixError()
+    +Format()
+    -requestLSP(method)
+    -syncLSP()
+    +TogglePreview()
+    +ClosePreview()
+    -schedulePreview(delay)
+  }
+  class Renderer {
+    +Render(doc *Document, replace bool)
+    +ShowDiagnostics(doc *Document)
+    -replaceWithUndo(text)
+    +ChooseCompletion(items, done)
+    +ShowHover(text)
+    +OpenPreview()
+    +ClosePreview()
+    +ShowPreview(content)
+    +ShowPreviewError(message)
+  }
+  class lintArea
+  interface Formatter {
+    +Format(doc *Document) : (string, error)
+  }
+  class TextFormatter
+  class TypstFormatter <<Адаптер>>
+  interface languageSession {
+    +Update(snapshot *Document)
+    +Request(snapshot *Document, offset, method, reply)
+    +Close() : канал завершения
+  }
+  AppContext --> Renderer
+  Renderer --> lintArea : выделяет диагностики
+  AppContext --> "0..*" Formatter : выбирает стратегию
+  TextFormatter ..|> Formatter
+  TypstFormatter ..|> Formatter
+  AppContext --> languageSession
 }
-class Document {
-  -path : string
-  -text : string
-  -savedText : string
-  +Modified() : bool
-  +Text() : string
-  +Path() : string
-  +Open(path) : error
-  +Save(path) : error
-  +SetText(text)
-  +SetDiagnostics(diagnostics)
-  +ApplyFix(index, replacement) : error
+
+package "Модель документа (internal/document)" {
+  class Document {
+    -path : string
+    -text : string
+    -savedText : string
+    -original : []byte
+    -bom : bool
+    -newline : string
+    +Modified() : bool
+    +Text() : string
+    +Path() : string
+    +Newline() : string
+    +Snapshot() : *Document
+    +Open(path) : error
+    +Save(path) : error
+    +SetText(text)
+    +PlainText() : PlainText
+    +Diagnostics() : []Diagnostic
+    +SetDiagnostics(diagnostics)
+    +ApplyFix(index, replacement) : error
+  }
+  class Diagnostic {
+    Start, End : int
+    Word, Message : string
+    Suggestions : []string
+    Skipped : bool
+  }
+  class PlainText {
+    +Text() : string
+    +MapRange(start, end) : (int, int)
+  }
+  class FileSystemAPI <<Адаптер>> {
+    +Read(doc *Document, path string) : error
+    +Write(doc *Document, path string) : error
+  }
+  Document *-- "0..*" Diagnostic
+  Document ..> PlainText
+  Document --> FileSystemAPI : открывает и сохраняет
+  FileSystemAPI ..> Document : читает и обновляет
 }
-class Diagnostic {
-  Start, End : int
-  Word, Message : string
-  Suggestions : []string
-  Skipped : bool
-}
-class Renderer {
-  +Render(text, path, modified, replace)
-  -replaceWithUndo(text)
-  +ShowDiagnostics(views)
-  +ChooseCompletion(items, done)
-  +ShowHover(text)
-  +OpenPreview()
-  +ClosePreview()
-  +ShowPreview(content)
-  +ShowPreviewError(message)
-}
-class FileSystemAPI {
-  +Read(path)
-  +Write(path, data)
-}
-class ErrorView
-AppContext *-- "1" Document
-Document *-- "0..*" Diagnostic
-AppContext --> FileSystemAPI
-Document --> FileSystemAPI
-AppContext --> Renderer
-Renderer --> ErrorView
 
 package "Проверка правописания" {
   interface Linter {
-    +Check(plainText, opts) : lint.Result
+    +Check(doc *Document, opts Options) : lint.Result
+  }
+  interface Suggester {
     +Suggest(word, max) : []string
   }
   class TextLinter
@@ -73,41 +106,26 @@ package "Проверка правописания" {
   Linter ..> LintResult
   TextLinter ..|> Linter
   HunspellLinter ..|> Linter
+  TextLinter ..|> Suggester
+  HunspellLinter ..|> Suggester
 }
-AppContext --> Linter
-
-interface Formatter {
-  +Format(doc *Document) : (string, error)
-}
-class TextFormatter
-class TypstFormatter <<Адаптер>>
-class "Typstyle" as Typstyle <<Внешний процесс>>
-TextFormatter ..|> Formatter
-TypstFormatter ..|> Formatter
-TypstFormatter --> Typstyle : stdin / stdout
-AppContext --> "0..*" Formatter : хранит и выбирает
-Formatter ..> Document : читает исходник
-class SyntaxHighlighter {
-  +highlight(text, format)
-}
-Renderer --> SyntaxHighlighter
 
 package "Поддержка языка Typst" {
-  interface languageSession {
-    +Update(text)
-    +Request(text, offset, method, reply)
-    +Close() : канал завершения
-  }
   class "lsp.Session" as Session {
     -pending : chan work
-    -run(ctx, path)
+    +Update(snapshot *Document)
+    +Request(snapshot *Document, offset, method, reply)
+  }
+  class "lsp.work" as Work {
+    -doc : *Document
+    -offset : int
+    -method : Method
   }
   class "lsp.client" as Client <<Адаптер>> {
     -uri : string
     -version : int
     -sync(ctx, text)
     -query(ctx, work)
-    -close()
   }
   class "lsp.Result" as LanguageResult {
     Hint : string
@@ -115,16 +133,19 @@ package "Поддержка языка Typst" {
   }
   class "lsp.Completion" as Completion {
     Label : string
-    +Replacement(source)
+    +Replacement(snapshot *Document)
   }
   Session ..|> languageSession
-  Session --> Client : запускает
+  Session --> Work : ставит в очередь
+  Session --> Client : передаёт работу
+  Client ..> Work
   languageSession ..> LanguageResult
   LanguageResult *-- "0..*" Completion
 }
+
 package "Предварительный просмотр Typst" {
   interface "preview.Compiler" as Compiler {
-    +Compile(ctx context.Context, text string) : (preview.Result, error)
+    +Compile(ctx context.Context, doc *Document) : (preview.Result, error)
   }
   class TypstCLIAdapter <<Адаптер>>
   class "preview.Result" as PreviewResult {
@@ -135,11 +156,24 @@ package "Предварительный просмотр Typst" {
   TypstCLIAdapter ..|> Compiler
   Compiler ..> PreviewResult
 }
-class "Typst CLI" as TypstCLI <<Внешняя система>>
-TypstCLIAdapter --> TypstCLI
+
+class Typstyle <<Внешний процесс>>
+class "Typst CLI" as TypstCLI <<Внешний процесс>>
 class Tinymist <<Внешний процесс>>
+TypstFormatter --> Typstyle : stdin / stdout
+TypstCLIAdapter --> TypstCLI : stdin / stdout
 Client --> Tinymist : LSP по stdin / stdout
-AppContext --> languageSession
-Renderer ..> Completion
+
+AppContext *-- "1" Document
+AppContext --> FileSystemAPI
+AppContext --> Linter
+AppContext ..> Suggester
 AppContext --> Compiler
+Renderer ..> Document
+Renderer ..> Completion
+Formatter ..> Document
+Linter ..> Document
+Compiler ..> Document : снимок
+Work ..> Document : снимок
+Completion ..> Document : снимок запроса
 @enduml

@@ -112,16 +112,17 @@ func (c *client) sync(ctx context.Context, text string) error {
 }
 
 func (c *client) query(ctx context.Context, q work) (Result, error) {
-	if err := c.sync(ctx, q.text); err != nil {
+	source := q.doc.Text()
+	if err := c.sync(ctx, source); err != nil {
 		return Result{}, err
 	}
 	if q.reply == nil {
 		return Result{}, nil
 	}
-	if q.offset < 0 || q.offset > len(q.text) || (q.offset < len(q.text) && !utf8.RuneStart(q.text[q.offset])) {
+	if q.offset < 0 || q.offset > len(source) || (q.offset < len(source) && !utf8.RuneStart(source[q.offset])) {
 		return Result{}, fmt.Errorf("курсор за границей символа или документа")
 	}
-	params := object{"textDocument": object{"uri": c.uri}, "position": positionAt(q.text, q.offset)}
+	params := object{"textDocument": object{"uri": c.uri}, "position": positionAt(source, q.offset)}
 	var raw json.RawMessage
 	if err := c.rpc.Call(ctx, string(q.method), params, &raw); err != nil {
 		return Result{}, err
@@ -133,7 +134,7 @@ func (c *client) query(ctx context.Context, q work) (Result, error) {
 		}
 		return Result{Hint: hoverText(h.Contents)}, nil
 	}
-	items, err := completions(raw, q.text, q.offset)
+	items, err := completions(raw, source, q.offset)
 	return Result{Items: items}, err
 }
 

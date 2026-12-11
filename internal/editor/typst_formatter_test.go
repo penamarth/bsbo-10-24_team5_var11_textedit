@@ -1,6 +1,10 @@
 package editor
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/document"
+)
 
 func TestTypstFormatterPreservesMeaningfulWhitespaceAndImports(t *testing.T) {
 	requireTypstyle(t)
@@ -17,7 +21,7 @@ func TestTypstFormatterPreservesMeaningfulWhitespaceAndImports(t *testing.T) {
 		"```txt\n  significant  \n  \t\n```\n\n" +
 		"#let multi = \"first  \n  second  \n\"\n"
 	var formatter Formatter = TypstFormatter{}
-	doc := NewDocument(nil)
+	doc := document.New(nil)
 	doc.SetText(source)
 	got, err := formatter.Format(doc)
 	if err != nil || got != want {
@@ -32,7 +36,7 @@ func TestTypstFormatterPreservesMeaningfulWhitespaceAndImports(t *testing.T) {
 
 func TestTypstFormatterKeepsConsistentCRLF(t *testing.T) {
 	requireTypstyle(t)
-	doc := NewDocument(nil)
+	doc := document.New(nil)
 	doc.SetText("#let sum(a,b)=a+b\r\n\r\nText.\r\n")
 	got, err := (TypstFormatter{}).Format(doc)
 	want := "#let sum(a, b) = a + b\r\n\r\nText.\r\n"
@@ -45,7 +49,7 @@ func TestTypstFormatterMixedLineEndingsFollowTypstylePolicy(t *testing.T) {
 	requireTypstyle(t)
 	source := "#let sum(a,b)=a+b\r\n\nText.\r\nSecond.\n"
 	want := "#let sum(a, b) = a + b\n\nText.\nSecond.\n"
-	doc := NewDocument(nil)
+	doc := document.New(nil)
 	doc.SetText(source)
 	got, err := (TypstFormatter{}).Format(doc)
 	if err != nil || got != want {

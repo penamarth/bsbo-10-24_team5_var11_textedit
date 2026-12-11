@@ -1,9 +1,7 @@
-package editor
+package document
 
 import (
-	"bytes"
 	"fmt"
-	"path/filepath"
 	"slices"
 	"unicode/utf8"
 )
@@ -24,72 +22,33 @@ type Document struct {
 	diagnostics           []Diagnostic
 }
 
-func NewDocument(files *FileSystemAPI) *Document {
+func New(files *FileSystemAPI) *Document {
 	return &Document{files: files, newline: "\n"}
 }
 
-func (d *Document) Text() string   { return d.text }
-func (d *Document) Path() string   { return d.path }
-func (d *Document) Modified() bool { return d.text != d.savedText }
+func (d *Document) Text() string    { return d.text }
+func (d *Document) Path() string    { return d.path }
+func (d *Document) Newline() string { return d.newline }
+func (d *Document) Modified() bool  { return d.text != d.savedText }
 
 func (d *Document) SetText(text string) {
 	d.text = text
 	d.diagnostics = nil
 }
 
-func (d *Document) Open(path string) error {
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return err
-	}
-	data, err := d.files.Read(abs)
-	if err != nil {
-		return err
-	}
-	if !utf8.Valid(data) {
-		return fmt.Errorf("файл %q не содержит корректный UTF-8", path)
-	}
-	bom := bytes.HasPrefix(data, []byte{0xef, 0xbb, 0xbf})
-	content := data
-	if bom {
-		content = content[3:]
-	}
-	newline := "\n"
-	if bytes.Contains(content, []byte("\r\n")) {
-		newline = "\r\n"
-	}
-	// Keep original line endings in the editor so undo and save preserve them.
-	text := string(content)
-	d.text, d.savedText, d.path = text, text, abs
-	d.bom, d.newline, d.original = bom, newline, bytes.Clone(data)
-	d.diagnostics = nil
-	return nil
-}
+func (d *Document) Open(path string) error { return d.files.Read(d, path) }
+func (d *Document) Save(path string) error { return d.files.Write(d, path) }
 
-func (d *Document) Save(path string) error {
-	if path == "" {
-		return fmt.Errorf("не указан путь сохранения")
-	}
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return err
-	}
-	data := []byte(d.text)
-	if d.bom {
-		data = append([]byte{0xef, 0xbb, 0xbf}, data...)
-	}
-	if !d.Modified() && d.original != nil {
-		data = bytes.Clone(d.original)
-	}
-	if err := d.files.Write(abs, data); err != nil {
-		return err
-	}
-	d.path, d.savedText, d.original = abs, d.text, data
-	return nil
+// Snapshot captures the document for work outside the editor event loop.
+func (d *Document) Snapshot() *Document {
+	snapshot := *d
+	// File operations replace original as a whole, so snapshots can share its bytes.
+	snapshot.diagnostics = cloneDiagnostics(d.diagnostics)
+	return &snapshot
 }
 
 // PlainText returns the text to check and its byte offsets in the source.
-func (d *Document) PlainText() plainText { return extractPlainText(d.text) }
+func (d *Document) PlainText() PlainText { return extractPlainText(d.text) }
 
 func cloneDiagnostics(diagnostics []Diagnostic) []Diagnostic {
 	out := slices.Clone(diagnostics)

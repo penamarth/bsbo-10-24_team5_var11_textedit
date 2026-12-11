@@ -8,12 +8,14 @@ import (
 
 	"github.com/rivo/tview"
 	"github.com/rivo/uniseg"
+
+	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/document"
 )
 
 // Formatter reads the document and returns a proposed replacement for its source.
 // It must leave the document unchanged.
 type Formatter interface {
-	Format(doc *Document) (string, error)
+	Format(doc *document.Document) (string, error)
 }
 
 // TextFormatter formats unambiguous plain text while preserving layout.
@@ -32,7 +34,7 @@ type textLine struct {
 	tabbed       bool
 }
 
-func (TextFormatter) Format(doc *Document) (string, error) {
+func (TextFormatter) Format(doc *document.Document) (string, error) {
 	text := doc.Text()
 	var lines []textLine
 	start := 0

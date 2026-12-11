@@ -7,6 +7,8 @@ import (
 	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/editor"
 	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/lint"
 	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/preview"
+
+	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/document"
 )
 
 func main() {
@@ -22,7 +24,7 @@ func main() {
 		l = linter
 	}
 	compiler := preview.NewTypstCLIAdapter("typst")
-	app := editor.NewAppContext(editor.NewFileSystemAPI(), renderer, l, compiler)
+	app := editor.NewAppContext(document.NewFileSystemAPI(), renderer, l, compiler)
 
 	if len(os.Args) == 2 {
 		app.OpenInitial(os.Args[1])

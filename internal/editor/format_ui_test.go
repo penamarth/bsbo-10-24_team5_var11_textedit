@@ -7,11 +7,13 @@ import (
 	"testing"
 
 	"github.com/gdamore/tcell/v2"
+
+	"github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/document"
 )
 
-type formatterFunc func(*Document) (string, error)
+type formatterFunc func(*document.Document) (string, error)
 
-func (f formatterFunc) Format(doc *Document) (string, error) { return f(doc) }
+func (f formatterFunc) Format(doc *document.Document) (string, error) { return f(doc) }
 
 func TestTerminalFormatPassesCurrentDocumentToStrategy(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "document.TYP")
@@ -23,7 +25,7 @@ func TestTerminalFormatPassesCurrentDocumentToStrategy(t *testing.T) {
 	r.area.Select(len("saved"), len("saved"))
 	typeText(key, " edit")
 	calls := 0
-	a.formatters[".typ"] = formatterFunc(func(doc *Document) (string, error) {
+	a.formatters[".typ"] = formatterFunc(func(doc *document.Document) (string, error) {
 		calls++
 		if doc != a.document {
 			t.Fatal("formatter did not receive the active document")

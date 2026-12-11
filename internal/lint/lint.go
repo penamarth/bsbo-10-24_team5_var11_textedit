@@ -1,5 +1,7 @@
 package lint
 
+import "github.com/penamarth/bsbo-10-24_team5_var11_textedit/internal/document"
+
 type Options struct {
 	Language string
 
@@ -20,9 +22,30 @@ type Result struct {
 }
 
 type Linter interface {
-	Check(plainText string, opts Options) Result
+	// Check returns byte offsets in the document source.
+	Check(doc *document.Document, opts Options) Result
 }
 
 type Suggester interface {
 	Suggest(word string, max int) []string
+}
+
+func checkDocument(doc *document.Document, misspelled func(string) bool) Result {
+	plain := doc.PlainText()
+	text := plain.Text()
+	var errs []Error
+	eachWord(text, func(start, end int) {
+		word := text[start:end]
+		if !misspelled(word) {
+			return
+		}
+		sourceStart, sourceEnd := plain.MapRange(start, end)
+		errs = append(errs, Error{
+			Start:   sourceStart,
+			End:     sourceEnd,
+			Word:    word,
+			Message: "Возможная опечатка",
+		})
+	})
+	return Result{Errors: errs, Success: true}
 }
