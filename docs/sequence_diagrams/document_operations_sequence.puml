@@ -7,7 +7,7 @@ participant FileSystemAPI
 participant Renderer
 
 == Инициализация ==
-AppContext -> Document : document.New(files)
+AppContext -> Document : document.New()
 AppContext -> AppContext : bindInput()
 AppContext -> Renderer : Render(document, true)
 
@@ -21,15 +21,13 @@ else F4 — создать
 end
 ref over User, Renderer : Защита несохранённых изменений
 alt Пользователь выбрал открытие файла
-    AppContext -> Document : document.New(files)
-    AppContext -> Document : Open(path)
-    Document -> FileSystemAPI : Read(document, path)
+    AppContext -> Document : document.New()
+    AppContext -> FileSystemAPI : Read(document, path)
     FileSystemAPI -> FileSystemAPI : прочитать файл и проверить UTF-8
     FileSystemAPI -> Document : записать исходник, путь, BOM и переводы строк
-    FileSystemAPI --> Document : nil
-    Document --> AppContext : nil
+    FileSystemAPI --> AppContext : nil
 else Пользователь выбрал создание
-    AppContext -> Document : document.New(files)
+    AppContext -> Document : document.New()
 end
 AppContext -> AppContext : Сделать новый экземпляр документа текущим
 AppContext -> Renderer : ShowDiagnostics(document)
@@ -56,12 +54,10 @@ opt «Сохранить как» или первое сохранение
         User -> AppContext : Подтвердить замену
     end
 end
-AppContext -> Document : Save(path)
-Document -> FileSystemAPI : Write(document, path)
+AppContext -> FileSystemAPI : Write(document, path)
 FileSystemAPI -> FileSystemAPI : восстановить BOM при необходимости\nзаписать файл атомарно
 FileSystemAPI -> Document : обновить path, savedText и original
-FileSystemAPI --> Document : nil
-Document --> AppContext : nil
+FileSystemAPI --> AppContext : nil
 AppContext -> Renderer : Render(document, false)
 Renderer -> Document : Path(), Modified()
 

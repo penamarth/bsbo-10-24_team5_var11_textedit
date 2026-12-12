@@ -20,9 +20,10 @@ alt linter == nil
     AppContext -> AppContext : вернуть ошибку недоступности
 else линтер доступен
     AppContext -> Linter : Check(document, lintOpts)
-    Linter -> Document : PlainText()
-    Document --> Linter : PlainText с картой смещений
-    Linter -> Linter : проверить слова и перевести позиции\nв байтовые диапазоны исходника через MapRange()
+    Linter -> Document : Text()
+    Document --> Linter : исходник
+    Linter -> Linter : extractPlainText(source)
+    Linter -> Linter : проверить слова и перевести позиции\nв байтовые диапазоны исходника через mapRange()
     Linter --> AppContext : lint.Result
     alt Success == false
         AppContext -> AppContext : вернуть errors.New(ErrorMessage)
@@ -69,7 +70,6 @@ opt Индекс выбранной ошибки действителен
             AppContext -> User : Предложить повторить проверку
         else Диапазон действителен
             Document -> Document : SetText — заменить текст в диапазоне [Start, End)
-            Document --> AppContext : nil
             AppContext -> AppContext : очистить кеш подсказок и сбросить currentError
             ref over AppContext, Linter : runLint() для обновлённого Document
             AppContext -> Renderer : Render(document, true)

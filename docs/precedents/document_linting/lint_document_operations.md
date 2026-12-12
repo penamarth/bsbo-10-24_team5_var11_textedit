@@ -11,7 +11,7 @@
 
 **Выполнение и постусловия:**
 
-- `AppContext` вызывает `Linter.Check(document, lintOpts)`. Линтер получает очищенный текст через `Document.PlainText()` и переводит позиции ошибок в исходник через `PlainText.MapRange()`.
+- `AppContext` вызывает `Linter.Check(document, lintOpts)`. Линтер получает очищенный текст через `extractPlainText(doc.Text())` и переводит позиции ошибок в исходник через `plainText.mapRange()`.
 - При успехе `AppContext` преобразует `lint.Result.Errors` в `[]Diagnostic` и вызывает `Document.SetDiagnostics`.
 - Диагностики предыдущей проверки заменены; отметки пропуска и кеш подсказок сброшены. Пустой успешный результат очищает ошибки.
 - `AppContext.syncDiagnostics()` вызывает `Renderer.ShowDiagnostics(document)`. Рендерер читает `Document.Diagnostics()` и выделяет диапазоны в поле ввода.

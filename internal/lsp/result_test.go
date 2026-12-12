@@ -8,7 +8,7 @@ import (
 )
 
 func documentWithText(text string) *document.Document {
-	doc := document.New(nil)
+	doc := document.New()
 	doc.SetText(text)
 	return doc
 }

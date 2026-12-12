@@ -15,17 +15,18 @@ type Diagnostic struct {
 	Skipped       bool
 }
 
+// Document can be copied by value for asynchronous readers. Shared slices
+// are replaced on write so each copy retains its own state.
 type Document struct {
 	text, path, savedText string
 	original              []byte
 	bom                   bool
 	newline               string
-	files                 *FileSystemAPI
 	diagnostics           []Diagnostic
 }
 
-func New(files *FileSystemAPI) *Document {
-	return &Document{files: files, newline: "\n"}
+func New() *Document {
+	return &Document{newline: "\n"}
 }
 
 func (d *Document) Text() string    { return d.text }
@@ -37,26 +38,6 @@ func (d *Document) SetText(text string) {
 	d.text = text
 	d.diagnostics = nil
 }
-
-func (d *Document) Open(path string) error {
-	calllog.Call("Document.Open(path string)")
-	return d.files.Read(d, path)
-}
-func (d *Document) Save(path string) error {
-	calllog.Call("Document.Save(path string)")
-	return d.files.Write(d, path)
-}
-
-// Snapshot captures the document for work outside the editor event loop.
-func (d *Document) Snapshot() *Document {
-	snapshot := *d
-	// File operations replace original as a whole, so snapshots can share its bytes.
-	snapshot.diagnostics = cloneDiagnostics(d.diagnostics)
-	return &snapshot
-}
-
-// PlainText returns the text to check and its byte offsets in the source.
-func (d *Document) PlainText() PlainText { return extractPlainText(d.text) }
 
 func cloneDiagnostics(diagnostics []Diagnostic) []Diagnostic {
 	out := slices.Clone(diagnostics)
@@ -76,6 +57,7 @@ func (d *Document) SetDiagnostics(diagnostics []Diagnostic) {
 
 func (d *Document) SetSuggestions(index int, suggestions []string) {
 	if index >= 0 && index < len(d.diagnostics) {
+		d.diagnostics = slices.Clone(d.diagnostics)
 		d.diagnostics[index].Suggestions = slices.Clone(suggestions)
 	}
 }
@@ -97,6 +79,7 @@ func (d *Document) ApplyFix(index int, replacement string) error {
 
 func (d *Document) SkipError(index int) {
 	if index >= 0 && index < len(d.diagnostics) {
+		d.diagnostics = slices.Clone(d.diagnostics)
 		d.diagnostics[index].Skipped = true
 	}
 }

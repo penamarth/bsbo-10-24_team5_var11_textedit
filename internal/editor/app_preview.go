@@ -52,14 +52,14 @@ func (a *AppContext) schedulePreview(delay time.Duration) {
 	}
 
 	// Capture editor state before the timer hands work to a background goroutine.
-	snapshot := a.document.Snapshot()
+	snapshot := *a.document
 	ctx, cancel := context.WithCancel(context.Background())
 	a.previewCancel = cancel
 	a.previewTimer = time.AfterFunc(delay, func() {
 		if ctx.Err() != nil {
 			return
 		}
-		res, err := compiler.Compile(ctx, snapshot)
+		res, err := compiler.Compile(ctx, &snapshot)
 		if ctx.Err() != nil {
 			return
 		}

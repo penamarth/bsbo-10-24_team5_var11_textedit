@@ -19,7 +19,7 @@ func TestTextFormatterTrimsOnlyLineEndings(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			doc := document.New(nil)
+			doc := document.New()
 			doc.SetText(tc.input)
 			got, err := formatter.Format(doc)
 			if err != nil || got != tc.want {

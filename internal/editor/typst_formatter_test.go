@@ -21,7 +21,7 @@ func TestTypstFormatterPreservesMeaningfulWhitespaceAndImports(t *testing.T) {
 		"```txt\n  significant  \n  \t\n```\n\n" +
 		"#let multi = \"first  \n  second  \n\"\n"
 	var formatter Formatter = TypstFormatter{}
-	doc := document.New(nil)
+	doc := document.New()
 	doc.SetText(source)
 	got, err := formatter.Format(doc)
 	if err != nil || got != want {
@@ -36,7 +36,7 @@ func TestTypstFormatterPreservesMeaningfulWhitespaceAndImports(t *testing.T) {
 
 func TestTypstFormatterKeepsConsistentCRLF(t *testing.T) {
 	requireTypstyle(t)
-	doc := document.New(nil)
+	doc := document.New()
 	doc.SetText("#let sum(a,b)=a+b\r\n\r\nText.\r\n")
 	got, err := (TypstFormatter{}).Format(doc)
 	want := "#let sum(a, b) = a + b\r\n\r\nText.\r\n"
@@ -49,7 +49,7 @@ func TestTypstFormatterMixedLineEndingsFollowTypstylePolicy(t *testing.T) {
 	requireTypstyle(t)
 	source := "#let sum(a,b)=a+b\r\n\nText.\r\nSecond.\n"
 	want := "#let sum(a, b) = a + b\n\nText.\nSecond.\n"
-	doc := document.New(nil)
+	doc := document.New()
 	doc.SetText(source)
 	got, err := (TypstFormatter{}).Format(doc)
 	if err != nil || got != want {

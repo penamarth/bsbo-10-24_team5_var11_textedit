@@ -47,7 +47,7 @@ func NewAppContext(files *document.FileSystemAPI, renderer *Renderer, linter lin
 		currentError: -1,
 		compiler:     compiler,
 	}
-	a.document = document.New(files)
+	a.document = document.New()
 	a.bindInput()
 	a.refresh(true)
 	return a
@@ -75,8 +75,8 @@ func (a *AppContext) SetText(text string) {
 func (a *AppContext) OpenInitial(path string) { a.open(path) }
 
 func (a *AppContext) open(path string) {
-	d := document.New(a.files)
-	if err := d.Open(path); err != nil {
+	d := document.New()
+	if err := a.files.Read(d, path); err != nil {
 		a.message(err.Error())
 		return
 	}
@@ -92,7 +92,7 @@ func (a *AppContext) New() {
 	calllog.Call("AppContext.New()")
 
 	a.guard(func() {
-		a.document = document.New(a.files)
+		a.document = document.New()
 		a.suggCache = nil
 		a.currentError = -1
 		a.syncDiagnostics()
@@ -159,7 +159,7 @@ func (a *AppContext) guard(continuation func()) {
 func (a *AppContext) save(as bool, continuation func()) {
 	write := func(path string) {
 		previousPath := a.document.Path()
-		if err := a.document.Save(path); err != nil {
+		if err := a.files.Write(a.document, path); err != nil {
 			a.message(err.Error())
 			return
 		}

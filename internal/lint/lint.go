@@ -31,15 +31,15 @@ type Suggester interface {
 }
 
 func checkDocument(doc *document.Document, misspelled func(string) bool) Result {
-	plain := doc.PlainText()
-	text := plain.Text()
+	plain := extractPlainText(doc.Text())
+	text := plain.text
 	var errs []Error
 	eachWord(text, func(start, end int) {
 		word := text[start:end]
 		if !misspelled(word) {
 			return
 		}
-		sourceStart, sourceEnd := plain.MapRange(start, end)
+		sourceStart, sourceEnd := plain.mapRange(start, end)
 		errs = append(errs, Error{
 			Start:   sourceStart,
 			End:     sourceEnd,
