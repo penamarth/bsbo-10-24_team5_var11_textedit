@@ -21,8 +21,7 @@ else Редактирование
 end
 App -> App : остановить предыдущий таймер\nи отменить предыдущую компиляцию
 alt Компилятор доступен
-    App -> Doc : Snapshot()
-    Doc --> App : снимок Document
+    App -> App : скопировать Document по значению
     App -> Worker : time.AfterFunc(delay, callback)\nпередать снимок и контекст отмены
 else Компилятор не настроен
     App -> Renderer : ShowPreviewError(message)

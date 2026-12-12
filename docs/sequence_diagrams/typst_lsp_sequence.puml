@@ -17,8 +17,7 @@ AppContext -> Renderer : Позиция курсора, строка состо�
 opt Создаётся сеанс
     AppContext -> Session : NewSession(path)
 end
-AppContext -> Document : Snapshot()
-Document --> AppContext : снимок Document
+AppContext -> AppContext : скопировать Document по значению
 AppContext -> Session : Request(snapshot, offset, method, reply)
 
 == Фоновая синхронизация ==
@@ -39,7 +38,7 @@ opt Пользователь продолжает печатать, пока с�
     User -> Renderer : Ввести текст
     Renderer -> AppContext : textChanged()
     AppContext -> Document : SetText(text)
-    AppContext -> Document : Snapshot()
+    AppContext -> AppContext : скопировать Document по значению
     AppContext -> Session : Update(новый снимок Document)
 end
 Server --> Client : Варианты, описание символа или ошибка
@@ -67,7 +66,7 @@ else Есть дополнения
         AppContext -> Renderer : replaceRangeWithUndo(...)
         Renderer -> AppContext : textChanged()
         AppContext -> Document : SetText(изменённый текст)
-        AppContext -> Document : Snapshot()
+        AppContext -> AppContext : скопировать Document по значению
         AppContext -> Session : Update(новый снимок Document)
         Session -> Client : Синхронизировать актуальную версию
         Client -> Server : textDocument/didChange

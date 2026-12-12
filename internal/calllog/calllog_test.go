@@ -34,7 +34,7 @@ func readLog(t *testing.T, path string) string {
 
 func TestDisabledLoggingHasNoSideEffects(t *testing.T) {
 	t.Chdir(t.TempDir())
-	Call("Document.Open(path string)")
+	Call("AppContext.Open()")
 	entries, err := os.ReadDir(".")
 	if err != nil {
 		t.Fatal(err)
@@ -48,12 +48,12 @@ func TestFormatAppendAndClose(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "editor.log")
 	closeFirst := openLog(t, path)
 	Call("AppContext.Lint()")
-	Call("Document.Open(path string)")
+	Call("AppContext.Open()")
 	if err := closeFirst(); err != nil {
 		t.Fatal(err)
 	}
 	Call("Ignored.AfterClose()")
-	want := "AppContext.Lint()\nDocument.Open(path string)\n"
+	want := "AppContext.Lint()\nAppContext.Open()\n"
 	if got := readLog(t, path); got != want {
 		t.Fatalf("log = %q, want %q", got, want)
 	}
@@ -62,11 +62,11 @@ func TestFormatAppendAndClose(t *testing.T) {
 	if err := closeFirst(); err != nil {
 		t.Fatal(err)
 	}
-	Call("Document.Save(path string)")
+	Call("AppContext.Save()")
 	if err := closeSecond(); err != nil {
 		t.Fatal(err)
 	}
-	want += "Document.Save(path string)\n"
+	want += "AppContext.Save()\n"
 	if got := readLog(t, path); got != want {
 		t.Fatalf("appended log = %q, want %q", got, want)
 	}
@@ -95,11 +95,11 @@ func TestOpenFailureAndAlreadyOpen(t *testing.T) {
 	if _, err := os.Stat(other); !os.IsNotExist(err) {
 		t.Fatalf("second log should not be created: %v", err)
 	}
-	Call("Document.PlainText()")
+	Call("AppContext.Format()")
 	if err := closeLog(); err != nil {
 		t.Fatal(err)
 	}
-	if got := readLog(t, path); got != "Document.PlainText()\n" {
+	if got := readLog(t, path); got != "AppContext.Format()\n" {
 		t.Fatalf("active log was changed: %q", got)
 	}
 }
@@ -168,7 +168,7 @@ func TestWriteFailureDoesNotInterruptCaller(t *testing.T) {
 		t.Skip("requires /dev/full")
 	}
 	closeLog := openLog(t, "/dev/full")
-	Call("Document.Save(path string)")
+	Call("AppContext.Save()")
 	if err := closeLog(); err != nil {
 		t.Fatal(err)
 	}

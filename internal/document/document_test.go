@@ -15,8 +15,9 @@ func TestDocumentRoundTrip(t *testing.T) {
 			if err := os.WriteFile(path, []byte(original), 0640); err != nil {
 				t.Fatal(err)
 			}
-			d := New(NewFileSystemAPI())
-			if err := d.Open(path); err != nil {
+			files := NewFileSystemAPI()
+			d := New()
+			if err := files.Read(d, path); err != nil {
 				t.Fatal(err)
 			}
 			if d.Modified() {
@@ -31,7 +32,7 @@ func TestDocumentRoundTrip(t *testing.T) {
 			if d.Modified() {
 				t.Fatal("restored document is dirty")
 			}
-			if err := d.Save(path); err != nil {
+			if err := files.Write(d, path); err != nil {
 				t.Fatal(err)
 			}
 			data, err := os.ReadFile(path)
@@ -55,13 +56,14 @@ func TestEditedEncodingAndSaveAs(t *testing.T) {
 	if err := os.WriteFile(path, []byte("\ufeffОдин\r\nДва"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	d := New(NewFileSystemAPI())
-	if err := d.Open(path); err != nil {
+	files := NewFileSystemAPI()
+	d := New()
+	if err := files.Read(d, path); err != nil {
 		t.Fatal(err)
 	}
 	// SetText accepts the source as-is, including its line endings.
 	d.SetText(d.Text() + "\r\nТри")
-	if err := d.Save(other); err != nil {
+	if err := files.Write(d, other); err != nil {
 		t.Fatal(err)
 	}
 	data, _ := os.ReadFile(other)
@@ -82,8 +84,9 @@ func TestApplyFixPreservesPastedLineEndings(t *testing.T) {
 	if err := os.WriteFile(path, []byte("one\r\ntwo"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	d := New(NewFileSystemAPI())
-	if err := d.Open(path); err != nil {
+	files := NewFileSystemAPI()
+	d := New()
+	if err := files.Read(d, path); err != nil {
 		t.Fatal(err)
 	}
 	d.SetText("one\r\ntwo\nthree")
@@ -91,7 +94,7 @@ func TestApplyFixPreservesPastedLineEndings(t *testing.T) {
 	if err := d.ApplyFix(0, "TWO"); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.Save(path); err != nil {
+	if err := files.Write(d, path); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(path)
@@ -101,7 +104,8 @@ func TestApplyFixPreservesPastedLineEndings(t *testing.T) {
 }
 
 func TestFailuresPreserveDocument(t *testing.T) {
-	d := New(NewFileSystemAPI())
+	files := NewFileSystemAPI()
+	d := New()
 	d.SetText("не терять")
 	dir := t.TempDir()
 	bad := filepath.Join(dir, "invalid")
@@ -109,7 +113,7 @@ func TestFailuresPreserveDocument(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, path := range []string{bad, filepath.Join(dir, "missing"), dir} {
-		if err := d.Open(path); err == nil {
+		if err := files.Read(d, path); err == nil {
 			t.Fatalf("expected read error for %s", path)
 		}
 		if d.Text() != "не терять" || !d.Modified() || d.Path() != "" {
@@ -117,7 +121,7 @@ func TestFailuresPreserveDocument(t *testing.T) {
 		}
 	}
 	for _, path := range []string{"", dir, filepath.Join(dir, "missing", "file")} {
-		if err := d.Save(path); err == nil {
+		if err := files.Write(d, path); err == nil {
 			t.Fatalf("expected write error for %s", path)
 		}
 		if d.Text() != "не терять" || !d.Modified() || d.Path() != "" {
@@ -127,24 +131,25 @@ func TestFailuresPreserveDocument(t *testing.T) {
 }
 
 func TestNewDocumentAndSymlinkSave(t *testing.T) {
-	d := New(NewFileSystemAPI())
+	files := NewFileSystemAPI()
+	d := New()
 	if d.Text() != "" || d.Path() != "" || d.Modified() {
 		t.Fatal("invalid new document")
 	}
 	dir := t.TempDir()
 	path, link := filepath.Join(dir, "file"), filepath.Join(dir, "link")
 	d.SetText("строка\n")
-	if err := d.Save(path); err != nil {
+	if err := files.Write(d, path); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Symlink(path, link); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.Open(link); err != nil {
+	if err := files.Read(d, link); err != nil {
 		t.Fatal(err)
 	}
 	d.SetText("новая\n")
-	if err := d.Save(link); err != nil {
+	if err := files.Write(d, link); err != nil {
 		t.Fatal(err)
 	}
 	info, _ := os.Lstat(link)
@@ -161,23 +166,24 @@ func TestNewDocumentAndSymlinkSave(t *testing.T) {
 	}
 }
 
-func TestSnapshotPreservesDocumentState(t *testing.T) {
+func TestDocumentCopyPreservesState(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "source.typ")
 	if err := os.WriteFile(path, []byte("\xef\xbb\xbfold\r\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	d := New(NewFileSystemAPI())
-	if err := d.Open(path); err != nil {
+	files := NewFileSystemAPI()
+	d := New()
+	if err := files.Read(d, path); err != nil {
 		t.Fatal(err)
 	}
 	d.SetText("unsaved\r\n")
 	d.SetDiagnostics([]Diagnostic{{Word: "unsaved", Suggestions: []string{"saved"}}})
-	snapshot := d.Snapshot()
+	snapshot := *d
 	d.SkipError(0)
 	d.SetSuggestions(0, []string{"other"})
 	d.SetText("new")
-	if err := d.Save(filepath.Join(dir, "other.typ")); err != nil {
+	if err := files.Write(d, filepath.Join(dir, "other.typ")); err != nil {
 		t.Fatal(err)
 	}
 

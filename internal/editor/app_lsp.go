@@ -26,7 +26,8 @@ func (a *AppContext) syncLSP() {
 		a.closeLSP()
 		return
 	}
-	a.language.Update(a.document.Snapshot())
+	snapshot := *a.document
+	a.language.Update(&snapshot)
 }
 
 func (a *AppContext) closeLSP() <-chan struct{} {
@@ -63,16 +64,16 @@ func (a *AppContext) requestLSP(method lsp.Method) {
 		a.languageDoc = a.document
 	}
 	server, generation := a.language, a.inputGeneration
-	snapshot := a.document.Snapshot()
+	snapshot := *a.document
 	valid := func() bool {
 		return a.language == server && a.inputGeneration == generation &&
 			a.document.Text() == snapshot.Text() && a.renderer.CursorPos() == pos
 	}
 	a.renderer.status.SetText("Запрос к Tinymist…")
-	server.Request(snapshot, pos, method, func(result lsp.Result, err error) {
+	server.Request(&snapshot, pos, method, func(result lsp.Result, err error) {
 		a.renderer.QueueUpdateDraw(func() {
 			if valid() && !a.dialog {
-				a.showLanguageResult(method, result, err, snapshot, valid)
+				a.showLanguageResult(method, result, err, &snapshot, valid)
 			}
 		})
 	})

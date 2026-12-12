@@ -1,19 +1,17 @@
-package document
+package lint
 
 import (
 	"unicode"
 	"unicode/utf8"
 )
 
-// PlainText contains spellcheckable text and a byte mapping to its source.
-type PlainText struct {
+// plainText contains spellcheckable text and a byte mapping to its source.
+type plainText struct {
 	text    string
 	offsets []int
 }
 
-func (p PlainText) Text() string { return p.text }
-
-func extractPlainText(src string) PlainText {
+func extractPlainText(src string) plainText {
 	var (
 		buf     []byte
 		offsets []int
@@ -136,7 +134,7 @@ func extractPlainText(src string) PlainText {
 		keep(c, i)
 		i++
 	}
-	return PlainText{text: string(buf), offsets: offsets}
+	return plainText{text: string(buf), offsets: offsets}
 }
 
 func skipBalanced(src string, i int, open, close byte) int {
@@ -166,8 +164,8 @@ func indexFrom(s, sub string, from int) int {
 	return -1
 }
 
-// MapRange translates a half-open byte range to the document source.
-func (p PlainText) MapRange(start, end int) (int, int) {
+// mapRange translates a half-open byte range to the document source.
+func (p plainText) mapRange(start, end int) (int, int) {
 	if start < 0 {
 		start = 0
 	}

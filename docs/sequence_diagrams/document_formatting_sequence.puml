@@ -1,7 +1,7 @@
 @startuml
 title Форматирование документа
 actor "Пользователь" as User
-participant AppContext as App
+participant AppContext as App <<Mediator>>
 participant Document as Doc
 participant Renderer
 participant "formatter : Formatter" as Formatter
@@ -16,7 +16,7 @@ note left of App
   .typ → TypstFormatter
 end note
 alt Для расширения есть стратегия
-    App -> Formatter : Format(doc *Document)
+    App -> Formatter : Format(document)
     Formatter -> Doc : Text()
     Doc --> Formatter : текущий исходник
     note over Doc, Formatter

@@ -4,7 +4,7 @@ hide empty members
 skinparam classAttributeIconSize 0
 
 package "Редактор" {
-  class AppContext {
+  class AppContext <<Mediator>> {
     -document : *Document
     -formatters : map[string]Formatter
     +New()
@@ -32,7 +32,7 @@ package "Редактор" {
     +ShowPreviewError(message)
   }
   class lintArea
-  interface Formatter {
+  interface Formatter <<Strategy>> {
     +Format(doc *Document) : (string, error)
   }
   class TextFormatter
@@ -62,11 +62,7 @@ package "Модель документа (internal/document)" {
     +Text() : string
     +Path() : string
     +Newline() : string
-    +Snapshot() : *Document
-    +Open(path) : error
-    +Save(path) : error
     +SetText(text)
-    +PlainText() : PlainText
     +Diagnostics() : []Diagnostic
     +SetDiagnostics(diagnostics)
     +ApplyFix(index, replacement) : error
@@ -77,27 +73,26 @@ package "Модель документа (internal/document)" {
     Suggestions : []string
     Skipped : bool
   }
-  class PlainText {
-    +Text() : string
-    +MapRange(start, end) : (int, int)
-  }
   class FileSystemAPI <<Адаптер>> {
     +Read(doc *Document, path string) : error
     +Write(doc *Document, path string) : error
   }
   Document *-- "0..*" Diagnostic
-  Document ..> PlainText
-  Document --> FileSystemAPI : открывает и сохраняет
   FileSystemAPI ..> Document : читает и обновляет
 }
 
 package "Проверка правописания" {
-  interface Linter {
+  interface Linter <<Strategy>> {
     +Check(doc *Document, opts Options) : lint.Result
   }
   interface Suggester {
     +Suggest(word, max) : []string
   }
+  class plainText {
+    -mapRange(start, end) : (int, int)
+  }
+  TextLinter ..> plainText
+  HunspellLinter ..> plainText
   class TextLinter
   class HunspellLinter
   class "lint.Result" as LintResult

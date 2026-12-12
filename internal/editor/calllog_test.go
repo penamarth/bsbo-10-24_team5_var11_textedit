@@ -40,25 +40,26 @@ func TestDocumentCallLog(t *testing.T) {
 	if err := os.WriteFile(source, []byte("private document contents"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	d := document.New(document.NewFileSystemAPI())
+	files := document.NewFileSystemAPI()
+	d := document.New()
 	got := captureCalls(t, func() {
-		if err := d.Open(source); err != nil {
+		if err := files.Read(d, source); err != nil {
 			t.Fatal(err)
 		}
-		if err := d.Save(filepath.Join(dir, "saved.txt")); err != nil {
+		if err := files.Write(d, filepath.Join(dir, "saved.txt")); err != nil {
 			t.Fatal(err)
 		}
-		if err := d.Open(filepath.Join(dir, "missing.txt")); err == nil {
+		if err := files.Read(d, filepath.Join(dir, "missing.txt")); err == nil {
 			t.Fatal("missing file should fail")
 		}
-		if err := d.Save(""); err == nil {
+		if err := files.Write(d, ""); err == nil {
 			t.Fatal("empty save path should fail")
 		}
 	})
-	want := "Document.Open(path string)\nFileSystemAPI.Read(doc *Document, path string)\n" +
-		"Document.Save(path string)\nFileSystemAPI.Write(doc *Document, path string)\n" +
-		"Document.Open(path string)\nFileSystemAPI.Read(doc *Document, path string)\n" +
-		"Document.Save(path string)\nFileSystemAPI.Write(doc *Document, path string)\n"
+	want := "FileSystemAPI.Read(doc *Document, path string)\n" +
+		"FileSystemAPI.Write(doc *Document, path string)\n" +
+		"FileSystemAPI.Read(doc *Document, path string)\n" +
+		"FileSystemAPI.Write(doc *Document, path string)\n"
 	if got != want {
 		t.Fatalf("call log = %q, want %q", got, want)
 	}

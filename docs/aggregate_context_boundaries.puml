@@ -5,7 +5,7 @@ hide empty members
 skinparam classAttributeIconSize 0
 
 rectangle "Редактирование документа" as Editing <<Ограниченный контекст>> {
-  class AppContext <<Сервис приложения>>
+  class AppContext <<Mediator>>
   class Renderer {
     +Render(doc *Document, replace bool)
     +ShowDiagnostics(doc *Document)
@@ -20,19 +20,17 @@ rectangle "Редактирование документа" as Editing <<Огр�
       -text
       -savedText
       +SetText(text)
-      +PlainText()
-      +Snapshot() : *Document
     }
     class Diagnostic <<Объект-значение>>
     Document *-- Diagnostic
   }
   AppContext --> Document : хранит
   AppContext --> Renderer : активный Document
-  Document -right-> FileSystemAPI : Document и путь
+  AppContext --> FileSystemAPI : Document и путь
 }
 
 rectangle "Проверка правописания" as Spelling <<Ограниченный контекст>> {
-  interface Linter {
+  interface Linter <<Strategy>> {
     +Check(doc *Document, opts Options)
   }
   class "lint.Result" as LintResult <<Объект-значение>>
@@ -40,7 +38,7 @@ rectangle "Проверка правописания" as Spelling <<Ограни
 }
 
 rectangle "Форматирование текста" as Formatting <<Ограниченный контекст>> {
-  interface Formatter {
+  interface Formatter <<Strategy>> {
     +Format(doc *Document) : (string, error)
   }
   class TextFormatter
